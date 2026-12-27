@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { IconButton } from "./Controls";
+import type { CaseRun } from "./api";
 
 // No message content goes to browser storage. A null position follows the tail.
 const positions = new Map<string, number | null>();
@@ -260,5 +261,128 @@ export function ThreadFind({ lane }: { lane: Lane }) {
         <IconButton icon={X} label="Close find" action={close} />
       </div>
     </div>
+  );
+}
+
+function stripMarkdownPreview(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^[#>*+-]+\s+/gm, "")
+    .replace(/[*_~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 220);
+}
+
+export function TurnScrubber({
+  runs,
+  lane,
+  liveChunks,
+}: {
+  runs: CaseRun[];
+  lane: Lane;
+  liveChunks: Record<string, string>;
+}) {
+  const [activeId, setActiveId] = useState<string>(runs[0]?.id || "");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const root = lane.current;
+    const viewport = root?.parentElement;
+    if (!root || !viewport || !runs.length) return;
+
+    const updateActive = () => {
+      const blocks = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-run-id]"),
+      );
+      if (!blocks.length) return;
+      const threshold = viewport.getBoundingClientRect().top + 140;
+      let chosen = blocks[0].dataset.runId || "";
+      for (const el of blocks) {
+        if (el.getBoundingClientRect().top <= threshold) {
+          chosen = el.dataset.runId || chosen;
+        } else {
+          break;
+        }
+      }
+      setActiveId(chosen);
+    };
+
+    updateActive();
+    viewport.addEventListener("scroll", updateActive, { passive: true });
+    window.addEventListener("resize", updateActive);
+    return () => {
+      viewport.removeEventListener("scroll", updateActive);
+      window.removeEventListener("resize", updateActive);
+    };
+  }, [lane, runs]);
+
+  if (!runs.length) return null;
+
+  const jumpToRun = (runId: string) => {
+    const el = lane.current?.querySelector<HTMLElement>(
+      `[data-run-id="${CSS.escape(runId)}"]`,
+    );
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActiveId(runId);
+    }
+  };
+
+  return (
+    <nav
+      className="turn-scrubber"
+      aria-label="Conversation prompts"
+      onMouseLeave={() => setHoveredId(null)}
+    >
+      {runs.map((run, idx) => {
+        const isCurrent = run.id === activeId;
+        const isHovered = run.id === hoveredId;
+        const promptTitle =
+          run.question?.trim() || `Turn ${idx + 1}`;
+        const rawAnswer =
+          run.status === "running"
+            ? (liveChunks[run.id] ?? run.answer)
+            : run.answer;
+        const answerSnippet = rawAnswer
+          ? stripMarkdownPreview(rawAnswer)
+          : run.status === "running"
+            ? "Working…"
+            : "";
+
+        return (
+          <div key={run.id} className="turn-scrub-item">
+            <button
+              type="button"
+              className={`turn-scrub-tick ${isCurrent ? "active" : ""}`}
+              aria-label={`Jump to prompt ${idx + 1}: ${promptTitle.slice(0, 60)}`}
+              aria-current={isCurrent ? "step" : undefined}
+              onMouseEnter={() => setHoveredId(run.id)}
+              onFocus={() => setHoveredId(run.id)}
+              onBlur={() =>
+                setHoveredId((cur) => (cur === run.id ? null : cur))
+              }
+              onClick={() => jumpToRun(run.id)}
+            >
+              <i />
+            </button>
+
+            {isHovered && (
+              <div
+                className="turn-scrub-card"
+                role="tooltip"
+                onClick={() => jumpToRun(run.id)}
+              >
+                <strong>{promptTitle}</strong>
+                {answerSnippet && <p>{answerSnippet}</p>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </nav>
   );
 }

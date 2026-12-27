@@ -23,10 +23,8 @@ import {
   CircleCheck,
   CircleDashed,
   Clock,
-  CodeXml,
   Command,
   Copy,
-  Crosshair,
   Download,
   Ellipsis,
   Folder,
@@ -35,6 +33,7 @@ import {
   Folders,
   GitBranch,
   GitCompare,
+  Laptop,
   List,
   ListFilter,
   ListChecks,
@@ -47,8 +46,8 @@ import {
   PinOff,
   Plus,
   Search,
+  Server,
   Settings,
-  Shield,
   Sparkles,
   Square,
   SquareCheck,
@@ -66,6 +65,12 @@ import {
   type Project,
 } from "./api";
 import { IconButton, Logo, Modal, Tile } from "./Controls";
+import {
+  DrostBlueMark,
+  DrostCodingMark,
+  DrostModeMark,
+  DrostRedMark,
+} from "./DrostMarks";
 import { usePreferences } from "./preferences";
 import "./navigation.css";
 
@@ -481,9 +486,13 @@ function ModeFilter({
             setFilter({ ...filter, mode: modes[next] });
           }}
         >
-          {mode !== "All" && (
-            <span aria-hidden className={mode === "Coding" ? "teal" : mode} />
-          )}
+          {mode === "Red" ? (
+            <DrostRedMark size={10} />
+          ) : mode === "Blue" ? (
+            <DrostBlueMark size={10} />
+          ) : mode === "Coding" ? (
+            <DrostCodingMark size={10} />
+          ) : null}
           {modeName(mode)}
         </button>
       ))}
@@ -500,34 +509,26 @@ function SessionLabel({
   c,
   selected,
   selecting,
-  section,
 }: {
   c: CaseSummary;
   section: string;
   selected: boolean;
   selecting: boolean;
 }) {
-  const Icon =
-    c.mode === "Coding" ? CodeXml : c.mode === "Blue" ? Shield : Crosshair;
-  const detail =
+  const folderName =
     c.mode === "Coding"
-      ? c.sourceLabel
+      ? (c.workspacePath || c.sourceLabel)
           .replace(/[/\\]+$/, "")
-          .split(/[/\\]/)
-          .pop()
+          .split(/[/\\:]/)
+          .pop() || "workspace"
       : c.mode === "Blue"
         ? c.sourceLabel.replace(/^Telemetry · /, "")
         : c.subject;
-  const context =
-    snoozedLabel(c) ??
-    [
-      !section.startsWith("project:") && c.projectName,
-      !section.startsWith("group:") && c.group,
-      modeName(c.mode),
-      detail,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  const scopeName = c.projectName || folderName || modeName(c.mode);
+  const isRemote = Boolean(c.machineId && c.machineId !== "local");
+  const hostName = isRemote
+    ? c.machineLabel || "Remote SSH"
+    : "Local Machine";
   const status = c.needsApproval
     ? "Needs approval"
     : c.running
@@ -539,28 +540,36 @@ function SessionLabel({
           : c.lastStatus === "failed"
             ? "Failed"
             : "";
+  const snoozed = snoozedLabel(c);
+
   return (
     <>
-      <span className="session-top">
+      <span className="session-meta-top">
         {selecting ? (
           selected ? (
-            <SquareCheck size={14} className="teal" />
+            <SquareCheck size={13} className="teal" />
           ) : (
-            <Square size={14} />
+            <Square size={13} />
           )
         ) : (
-          <Icon size={14} className={c.mode === "Coding" ? "teal" : c.mode} />
+          <Tile name={scopeName} />
         )}
-        <strong className="grow truncate">{c.title}</strong>
+        <span className="session-scope truncate">{scopeName}</span>
+        {c.pinned && <Pin size={10} aria-label="Pinned" className="teal" />}
         {c.unread && <i role="img" aria-label="Unread" className="dot" />}
         <small className="nav-age">{formatAge(c.updatedAt)}</small>
       </span>
+      <span className="session-top">
+        <strong className="grow truncate">{c.title}</strong>
+      </span>
       <span className="sub" id={`session-detail-${c.id}`}>
         {c.unread && <span className="nav-sr-only">Unread</span>}
-        {c.pinned && <Pin size={11} aria-label="Pinned" className="teal" />}
-        {c.parentId && <GitBranch size={12} aria-label="Branch" />}
-        {c.muted && <BellOff size={12} aria-label="Muted" />}
-        {status && (
+        {isRemote ? (
+          <Server size={11} className="session-host-icon teal" />
+        ) : (
+          <Laptop size={11} className="session-host-icon" />
+        )}
+        {status ? (
           <span
             className="nav-status"
             data-state={
@@ -573,13 +582,16 @@ function SessionLabel({
           >
             {status}
           </span>
-        )}
-        <span className="grow truncate" title={context}>
-          {context}
+        ) : null}
+        <span className="grow truncate" title={snoozed || `${hostName} · ${scopeName}`}>
+          {snoozed || `${hostName}${c.runCount ? ` (${c.runCount})` : ""}`}
         </span>
+        {c.parentId && <GitBranch size={11} aria-label="Branch" />}
+        {c.muted && <BellOff size={11} aria-label="Muted" />}
         {c.mode !== "Coding" && (
           <small className="code">E{c.currentRevision}</small>
         )}
+        <DrostModeMark mode={c.mode} size={12} />
       </span>
     </>
   );
@@ -1428,12 +1440,12 @@ export function Sidebar({
       }}
     >
       <header className="mast">
-        <Logo />
         <IconButton label="Hide sidebar" icon={PanelLeft} action={hide} />
+        <Logo />
       </header>
       <div className="find">
         <div className="search">
-          <Search size={14} />
+          <Search size={13.5} />
           <input
             ref={searchRef}
             type="text"
@@ -1468,165 +1480,142 @@ export function Sidebar({
               }}
             />
           )}
-          <button
-            type="button"
-            aria-label="Command palette"
-            className="nav-command"
-            title={
-              paletteKey ? `Command palette (${paletteKey})` : "Command palette"
-            }
-            onClick={onPalette}
-          >
-            {!filter.query && paletteKey && paletteKey.length <= 6 ? (
-              <kbd>{paletteKey}</kbd>
-            ) : (
-              <Command size={14} />
-            )}
-          </button>
         </div>
-        <button
-          type="button"
-          className="nav-new"
-          aria-label="New session"
-          title={newKey ? `New session (${newKey})` : "New session"}
-          data-active={(creatingNew && !onSettingsPage) || undefined}
-          onClick={() => newSession()}
-        >
-          <SquarePen size={14} /> New
-        </button>
-      </div>
-      <ModeFilter filter={filter} setFilter={setFilter} />
-
-      <div className="rail-projects">
-        <div className="rail-section-head">
-          {projects.length > 0 && (
-            <>
-              <button
-                type="button"
-                className="section-toggle"
-                aria-expanded={!view.folded.Projects}
-                onClick={() => fold("Projects")}
-              >
-                {view.folded.Projects ? (
-                  <ChevronRight size={12} />
-                ) : (
-                  <ChevronDown size={12} />
-                )}
-                <span>Projects</span>
-              </button>
-              <div className="grow" />
-              <button
-                type="button"
-                className="icon tiny-icon"
-                aria-label="Group by project"
-                aria-pressed={view.byProject}
-                title={
-                  view.byProject ? "Show session groups" : "Group by project"
-                }
-                onClick={() => setView({ ...view, byProject: !view.byProject })}
-              >
-                {view.byProject ? (
-                  <List size={14} className="teal" />
-                ) : (
-                  <Folders size={14} />
-                )}
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            className={projects.length ? "icon tiny-icon" : "nav-new-project"}
-            aria-label="New project"
-            title="New project"
-            onClick={() => {
-              fold("Projects", false);
-              setProjectDraft("");
-            }}
-          >
-            <FolderPlus size={15} />
-            {projects.length === 0 && "New project"}
-          </button>
-        </div>
-        {projectDraft !== null && (
-          <form
-            className="new-proj-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitProject();
-            }}
-          >
-            <input
-              autoFocus
-              type="text"
-              aria-label="New project name"
-              placeholder="Project name…"
-              maxLength={64}
-              value={projectDraft}
-              onChange={(e) => setProjectDraft(e.target.value)}
-              onBlur={submitProject}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  setProjectDraft(null);
-                }
-              }}
-            />
-          </form>
-        )}
-        {!view.folded.Projects && projects.length > 0 && (
-          <div
-            className="project-chips"
-            role="group"
-            aria-label="Filter by project"
-          >
-            <button
-              type="button"
-              className={`proj-chip nav-all-projects ${filter.projectId === ALL_FILTER.projectId ? "active" : ""}`}
-              aria-pressed={filter.projectId === ALL_FILTER.projectId}
-              onClick={() =>
-                setFilter({ ...filter, projectId: ALL_FILTER.projectId })
-              }
-            >
-              <Folders size={14} />
-              <span className="grow truncate">All projects</span>
-              {filter.projectId === ALL_FILTER.projectId && <Check size={13} />}
-            </button>
-            {projectList.map(renderProject)}
-          </div>
-        )}
-      </div>
-      <div className="rail-section-head rail-session-head">
-        <span className="rail-heading">Sessions</span>
-        <div className="grow" />
-        <button
-          type="button"
-          className="nav-views"
-          aria-haspopup="menu"
-          aria-expanded={menu?.title === "Saved views"}
-          aria-label="Saved views"
-          aria-description={currentView?.name}
-          title={
-            currentView
-              ? `Saved views · ${currentView.name}`
-              : "Saved views · Save or recall session filters"
-          }
-          data-active={!!currentView || undefined}
-          onClick={viewsMenu}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") viewsMenu(e);
-          }}
-        >
-          <Bookmark size={13} />
-          <span className="truncate">{currentView?.name ?? "Views"}</span>
-          <ChevronDown size={12} />
-        </button>
         <IconButton
           label="Filter sessions"
           icon={ListFilter}
           action={openFilterModal}
           active={filtering}
         />
+        <button
+          type="button"
+          className="icon nav-new-icon"
+          aria-label="New session"
+          title={newKey ? `New session (${newKey})` : "New session"}
+          data-active={(creatingNew && !onSettingsPage) || undefined}
+          onClick={() => newSession()}
+        >
+          <SquarePen size={15} />
+        </button>
       </div>
+      <ModeFilter filter={filter} setFilter={setFilter} />
+
+      {(projects.length > 0 || projectDraft !== null) && (
+        <div className="rail-projects">
+          <div className="rail-section-head">
+            {projects.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="section-toggle"
+                  aria-expanded={!view.folded.Projects}
+                  onClick={() => fold("Projects")}
+                >
+                  {view.folded.Projects ? (
+                    <ChevronRight size={12} />
+                  ) : (
+                    <ChevronDown size={12} />
+                  )}
+                  <span>Projects</span>
+                </button>
+                <div className="grow" />
+                <button
+                  type="button"
+                  className="icon tiny-icon"
+                  aria-label="Group by project"
+                  aria-pressed={view.byProject}
+                  title={
+                    view.byProject ? "Show session groups" : "Group by project"
+                  }
+                  onClick={() => setView({ ...view, byProject: !view.byProject })}
+                >
+                  {view.byProject ? (
+                    <List size={14} className="teal" />
+                  ) : (
+                    <Folders size={14} />
+                  )}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="icon tiny-icon"
+              aria-label="Create project"
+              title="New project"
+              onClick={() => {
+                fold("Projects", false);
+                setProjectDraft("");
+              }}
+            >
+              <FolderPlus size={14} />
+            </button>
+          </div>
+          {projectDraft !== null && (
+            <form
+              className="new-proj-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitProject();
+              }}
+            >
+              <input
+                autoFocus
+                type="text"
+                aria-label="New project name"
+                placeholder="Project name…"
+                maxLength={64}
+                value={projectDraft}
+                onChange={(e) => setProjectDraft(e.target.value)}
+                onBlur={submitProject}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setProjectDraft(null);
+                  }
+                }}
+              />
+            </form>
+          )}
+          {!view.folded.Projects && projects.length > 0 && (
+            <div
+              className="project-chips"
+              role="group"
+              aria-label="Filter by project"
+            >
+              <button
+                type="button"
+                className={`proj-chip nav-all-projects ${filter.projectId === ALL_FILTER.projectId ? "active" : ""}`}
+                aria-pressed={filter.projectId === ALL_FILTER.projectId}
+                onClick={() =>
+                  setFilter({ ...filter, projectId: ALL_FILTER.projectId })
+                }
+              >
+                <Folders size={14} />
+                <span className="grow truncate">All projects</span>
+                {filter.projectId === ALL_FILTER.projectId && <Check size={13} />}
+              </button>
+              {projectList.map(renderProject)}
+            </div>
+          )}
+        </div>
+      )}
+      {currentView && (
+        <div className="rail-section-head rail-session-head">
+          <button
+            type="button"
+            className="nav-views"
+            aria-haspopup="menu"
+            aria-expanded={menu?.title === "Saved views"}
+            aria-label="Saved views"
+            data-active="true"
+            onClick={viewsMenu}
+          >
+            <Bookmark size={12} />
+            <span className="truncate">{currentView.name}</span>
+            <ChevronDown size={11} />
+          </button>
+        </div>
+      )}
       {filtering && (
         <button
           type="button"
@@ -1738,22 +1727,59 @@ export function Sidebar({
         </div>
       )}
       <footer className="rail-foot">
-        <button
-          type="button"
-          aria-current={onSettingsPage ? "page" : undefined}
-          className={onSettingsPage ? "active-foot" : undefined}
-          onClick={openSettings}
-        >
-          <Settings size={16} />
-          Settings
-          {!hasLiveProvider && (
-            <span
-              className="setup-dot"
-              title="Add a model provider in Settings"
-            />
-          )}
-        </button>
-        <span className="code" title={`Drost Studio ${version}`}>
+        <div className="rail-foot-icons">
+          <button
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            aria-current={onSettingsPage ? "page" : undefined}
+            className={`icon ${onSettingsPage ? "lit active-foot" : ""}`}
+            onClick={openSettings}
+          >
+            <Settings size={15} />
+            {!hasLiveProvider && (
+              <span
+                className="setup-dot"
+                title="Add a model provider in Settings"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label="New project"
+            title="New project"
+            onClick={() => {
+              fold("Projects", false);
+              setProjectDraft("");
+            }}
+          >
+            <FolderPlus size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-haspopup="menu"
+            aria-expanded={menu?.title === "Saved views"}
+            aria-label="Saved views"
+            title="Saved views"
+            onClick={viewsMenu}
+          >
+            <Bookmark size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Command palette"
+            title={
+              paletteKey ? `Command palette (${paletteKey})` : "Command palette"
+            }
+            onClick={onPalette}
+          >
+            <Command size={15} />
+          </button>
+        </div>
+        <span className="code rail-ver" title={`Drost Studio ${version}`}>
           Studio {version.replace(/^(\d+\.\d+)\.0$/, "$1")}
         </span>
       </footer>

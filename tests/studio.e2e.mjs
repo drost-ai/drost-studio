@@ -384,13 +384,41 @@ try {
     "approved-by-user",
   );
 
-  // Structured tool rows & reasoning drawer rendered cleanly (no fake "• Read" bullets in prose)
+  // Structured tool rows & reasoning auto-collapse into T3-style "Worked for Xs" summary + left-gutter TurnScrubber
+  const workFoldBtn = p.locator(".work-fold-toggle").first();
+  await workFoldBtn.waitFor();
+  assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "false");
+  assert.match(await workFoldBtn.innerText(), /^Worked for /);
+
+  // Verify left-gutter vertical prompt navigation scrubber & hover preview card
+  const scrubberTick = p.locator(".turn-scrub-tick").first();
+  await scrubberTick.waitFor();
+  await scrubberTick.hover();
+  const scrubberCard = p.locator(".turn-scrub-card");
+  await scrubberCard.waitFor();
+  assert(
+    (await scrubberCard.innerText()).includes(
+      "Read README.md and run verification command.",
+    ),
+  );
+  await p.screenshot({
+    path: `${screens}/studio-03b-scrubber-hover.png`,
+    scale: "css",
+  });
+  await p.mouse.move(700, 120);
+
+  // Expand WorkTraceFold to verify structured thinking + tool rows (and no fake "• Read" bullets in prose)
+  await workFoldBtn.click();
+  assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "true");
   const draftText = await p.locator(".draft").first().innerText();
   assert(draftText.includes("Inspecting workspace README…"));
   assert(!draftText.includes("• Read"));
   assert.equal(await p.locator(".tool-row").count(), 2);
   assert.equal(await p.locator(".thought-row").count(), 1);
   assert.equal(await p.locator(".accept-btn").count(), 0);
+  await workFoldBtn.click();
+  assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "false");
+
   await dock.getByText(/Tool calls · 2/).waitFor();
   assert.equal(await dock.locator(".fd-tool").count(), 2);
   await fits(".work,.composer,.fd-body,.fd-tabs,.timeline");
@@ -423,12 +451,18 @@ try {
   // 6. Start a Blue session -> Second Opinion -> Refresh E2
   await p.getByRole("button", { name: "New session", exact: true }).click();
   await p.getByRole("button", { name: "Blue Agent", exact: true }).click();
+  await p.getByRole("button", { name: "Session options" }).click();
   await p.getByLabel("Session title").fill("Portal sign-in review");
+  await p.getByRole("button", { name: "Session options" }).click();
   await p
     .getByLabel("Initial investigation question")
     .fill(
       "What explains the rejected sign-ins? Which events should I review first?",
     );
+  await p.screenshot({
+    path: `${screens}/studio-03c-blue-setup.png`,
+    scale: "css",
+  });
   await p.getByRole("button", { name: "Start session" }).click();
   await p
     .locator(".draft")

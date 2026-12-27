@@ -4,13 +4,10 @@ import {
   ChevronDown,
   ArrowLeft,
   ArrowRight,
-  Maximize2,
-  Minimize2,
   Activity,
   Bell,
-  Command,
   BookOpen,
-  GitBranch,
+  Minimize2,
   X,
   PanelLeft,
   PanelRight,
@@ -32,6 +29,7 @@ import {
   type PlanEntry,
 } from "./api";
 import { Modal, IconButton, Tile } from "./Controls";
+import { DrostModeMark } from "./DrostMarks";
 import type { SelectedModel } from "./ModelPicker";
 import { Dialogs, Inspector } from "./Panels";
 import { SettingsPage, type SettingsTab } from "./SettingsPage";
@@ -40,7 +38,6 @@ import { ALL_FILTER, Sidebar, type Filter } from "./Sidebar";
 import { Composer, Thread, type DialogTopic } from "./Thread";
 import "./brand.css";
 import "./studio.css";
-import { Welcome } from "./Welcome";
 import { Catalog } from "./Catalog";
 import { ProjectSettings } from "./ProjectSettings";
 import { Palette } from "./Palette";
@@ -884,13 +881,6 @@ function App() {
       ) : (
         <div className="work">
           <header className="top">
-            {mac && rail && !narrow && (
-              <IconButton
-                label="Hide sidebar"
-                icon={PanelLeft}
-                action={() => setRail(false)}
-              />
-            )}
             {(!rail || narrow) && (
               <IconButton
                 label="Show sidebar"
@@ -915,23 +905,33 @@ function App() {
                 />
               </div>
             )}
-            {currentProjectName && (
-              <>
-                <button
-                  type="button"
-                  className="path"
-                  onClick={() => {
-                    if (viewMode === "case" && activeCase) {
-                      setDialog({ kind: "project" });
-                    }
-                  }}
-                >
-                  <Tile name={currentProjectName} />
-                  <span className="truncate">{currentProjectName}</span>
-                </button>
-                <span className="slash">/</span>
-              </>
-            )}
+            {(() => {
+              const scopeTitle =
+                currentProjectName ||
+                (viewMode === "case" && activeCase?.mode === "Coding"
+                  ? (activeCase.config.workspacePath || activeCase.sourceLabel)
+                      .replace(/[/\\]+$/, "")
+                      .split(/[/\\:]/)
+                      .pop() || ""
+                  : "");
+              return scopeTitle ? (
+                <>
+                  <button
+                    type="button"
+                    className="path"
+                    onClick={() => {
+                      if (viewMode === "case" && activeCase) {
+                        setDialog({ kind: "project" });
+                      }
+                    }}
+                  >
+                    <Tile name={scopeTitle} />
+                    <span className="truncate">{scopeTitle}</span>
+                  </button>
+                  <span className="slash">/</span>
+                </>
+              ) : null;
+            })()}
             <button
               type="button"
               className="heading"
@@ -942,18 +942,18 @@ function App() {
               }}
             >
               <span className="truncate">
-                {viewMode === "setup" ? "New session" : activeCase?.title}
+                {viewMode === "setup" ? "New thread" : activeCase?.title}
               </span>
-              {viewMode === "case" && <ChevronDown size={13} />}
+              {viewMode === "case" && <ChevronDown size={12} />}
             </button>
 
             {activeCase && viewMode === "case" && (
               <button
-                className="fw-mode"
+                className={`fw-mode fw-mode-${activeCase.mode.toLowerCase()}`}
                 title="Session details"
                 onClick={() => openDock("session")}
               >
-                <i className={activeCase.mode} />
+                <DrostModeMark mode={activeCase.mode} size={11} />
                 {activeCase.mode} ·{" "}
                 {activeCase.mode === "Coding"
                   ? "Workspace"
@@ -962,61 +962,53 @@ function App() {
             )}
             <div className="grow" />
             <div className="actions">
-              <IconButton
-                label="Commands and search"
-                icon={Command}
-                action={() => show("search")}
-              />
-              <IconButton
-                label="Inbox and approvals"
-                icon={Bell}
-                active={boot.cases.some(
-                  (c) => !c.archived && (c.unread || c.needsApproval),
-                )}
-                action={() => show("inbox")}
-              />
-              {viewMode === "case" && activeCase && !activeCase.archived && (
-                <>
-                  <IconButton
-                    label="New independent conversation"
-                    icon={GitBranch}
-                    action={() => command("thread")}
-                  />
-                  <IconButton
-                    label={
-                      activeCase.mode === "Coding"
-                        ? "Workspace files"
-                        : "Review evidence"
-                    }
-                    icon={BookOpen}
-                    action={() => openReview()}
-                  />
-                </>
-              )}
-
-              {(!rail || narrow) && (
+              {boot.cases.some(
+                (c) => !c.archived && (c.unread || c.needsApproval),
+              ) && (
                 <IconButton
-                  icon={Settings}
-                  label="Settings"
-                  action={() => openSettings("models")}
+                  label="Inbox and approvals"
+                  icon={Bell}
+                  active
+                  action={() => show("inbox")}
                 />
               )}
-              {viewMode === "case" && activeCase && (
+              {(!rail || narrow) && (
                 <>
                   <IconButton
                     icon={SquarePen}
-                    label="Create session"
+                    label="New session"
                     action={() =>
-                      openNewSession(activeCase.projectId, activeCase.mode)
+                      openNewSession(activeCase?.projectId, activeCase?.mode)
                     }
                   />
                   <IconButton
-                    label={
-                      focusLayout ? "Exit focus mode" : "Focus conversation"
-                    }
-                    icon={focusLayout ? Minimize2 : Maximize2}
-                    action={actions.focus}
+                    icon={Settings}
+                    label="Settings"
+                    action={() => openSettings("models")}
                   />
+                </>
+              )}
+              {viewMode === "case" && activeCase && (
+                <>
+                  {focusLayout && (
+                    <IconButton
+                      label="Exit focus mode"
+                      icon={Minimize2}
+                      active
+                      action={actions.focus}
+                    />
+                  )}
+                  {!activeCase.archived && (
+                    <IconButton
+                      label={
+                        activeCase.mode === "Coding"
+                          ? "Workspace files"
+                          : "Review evidence"
+                      }
+                      icon={BookOpen}
+                      action={() => openReview()}
+                    />
+                  )}
                   <IconButton
                     label="Agent activity"
                     icon={Activity}
@@ -1080,9 +1072,6 @@ function App() {
                 className="timeline"
                 key={viewMode === "setup" ? "setup" : `case-${activeCase?.id}`}
               >
-                {viewMode === "setup" && !boot.cases.length && (
-                  <Welcome onModels={() => openSettings("models")} />
-                )}
                 {viewMode === "setup" || !activeCase ? (
                   <Setup
                     draft={

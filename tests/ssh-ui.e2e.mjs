@@ -287,12 +287,13 @@ try {
 
   // Verify newly provisioned SSH machine pill is selected with Zero-Secret Relay badge!
   await p
-    .locator(".machine-pill.active")
+    .locator(".hero-ctx-pill.lit")
     .filter({ hasText: "Kali Offensive VM · EU" })
     .waitFor();
   await p.locator(".relay-pill").filter({ hasText: "Zero-Secret Relay" }).waitFor();
 
-  // 3. Open Interactive Remote Folder Browser Modal on Red Agent, navigate & mkdir!
+  // 3. Switch to Red Agent, open Interactive Remote Folder Browser Modal, navigate & mkdir!
+  await p.getByRole("button", { name: "Red Agent", exact: true }).click();
   await p.getByRole("button", { name: "Browse VM…" }).click();
   const fbDialog = p.locator("dialog[open]");
   await fbDialog.getByRole("button", { name: /targets/ }).click();

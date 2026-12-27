@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight,
+  Activity,
+  ArrowUp,
+  Check,
   ChevronDown,
-  Clock3,
-  CodeXml,
   Cpu,
-  Database,
   FileCode2,
+  FileText,
   Folder,
   FolderOpen,
   FolderSearch,
   Globe,
   Laptop,
-  Layers,
   Lock,
   Network,
   Paperclip,
   Plus,
   Server,
-  Shield,
-  UserRound,
+  ShieldAlert,
+  SlidersHorizontal,
   X,
+  Zap,
 } from "lucide-react";
 import {
   describeError,
@@ -40,131 +40,41 @@ import {
   type RedSubject,
   type SourceFile,
 } from "./api";
-import { Graph, Select } from "./Controls";
+import {
+  DrostBlueMark,
+  DrostCodingMark,
+  DrostRedMark,
+} from "./DrostMarks";
 import { FolderBrowserModal } from "./FolderBrowserModal";
 import {
   ModelPicker,
   resolveSelectedChoice,
   type SelectedModel,
 } from "./ModelPicker";
-import { SshMachineModal } from "./SshMachineModal";
-
 import {
   PROJECT_DEFAULTS_CHANGED,
   STUDIO_RUNTIME,
   readProjectDefaults,
   type SessionDefaults,
 } from "./ProjectSettings";
+import { SshMachineModal } from "./SshMachineModal";
 
 import "./launch.css";
 
 const SUBJECTS: RedSubject[] = ["Web App", "Network", "Appliance"];
 const SUBJECT_ICONS = { "Web App": Globe, Network, Appliance: Cpu };
 
-const AGENTS = [
-  { mode: "Red", label: "Red Agent", detail: "Authorized assessment" },
-  { mode: "Blue", label: "Blue Agent", detail: "Event analysis" },
-  { mode: "Coding", label: "Coding Agent", detail: "Workspace & code" },
+const BLUE_PROFILES = [
+  { id: "drost.blue.event-review", label: "Event Review", icon: Activity },
+  {
+    id: "drost.blue.incident-triage",
+    label: "Incident Triage",
+    icon: ShieldAlert,
+  },
+  { id: "drost.blue.detection-audit", label: "Detection Audit", icon: Server },
 ] as const;
 
-/** Schematic marks, separate from the live evidence distribution below. */
-function AgentDiagram({ mode }: { mode: Mode }) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={`launch-diagram ${mode === "Coding" ? "teal" : mode}`}
-      viewBox="0 0 120 72"
-      fill="none"
-      stroke="currentColor"
-      strokeLinejoin="round"
-    >
-      <path
-        opacity=".28"
-        d="M6 9h6m-3-3v6m99-3h6m-3-3v6M6 63h6m-3-3v6m99-3h6m-3-3v6"
-      />
-      {mode === "Red" ? (
-        <>
-          <path
-            opacity=".28"
-            strokeDasharray="2 3"
-            d="M6 36h108M60 3v66M24 17l72 38M24 55l72-38"
-          />
-          <path
-            opacity=".5"
-            d="M24 17l36-9 36 9 10 19-10 19-36 9-36-9-10-19zM24 17v38m72-38v38"
-          />
-          <path d="M24 17l24 13m24 0 24-13m-24 25 24 13M48 42 24 55M60 8v14m0 28v14" />
-          <path
-            fill="currentColor"
-            fillOpacity=".1"
-            d="M60 22l12 7v14l-12 7-12-7V29z"
-          />
-          <g className="launch-nodes">
-            <circle cx="24" cy="17" r="3.5" />
-            <circle cx="96" cy="17" r="3.5" />
-            <circle cx="24" cy="55" r="3.5" />
-            <circle cx="96" cy="55" r="3.5" />
-          </g>
-          <path
-            fill="currentColor"
-            stroke="none"
-            d="M56 32h8v8h-8zM58 6h4v4h-4zM58 62h4v4h-4z"
-          />
-        </>
-      ) : mode === "Blue" ? (
-        <>
-          <path
-            opacity=".24"
-            d="M6 22h108M6 36h108M6 50h108M26 10v52M43 10v52M77 10v52M94 10v52"
-          />
-          <path
-            fill="currentColor"
-            fillOpacity=".08"
-            stroke="none"
-            d="M52 6h16v60H52z"
-          />
-          <path strokeDasharray="2 3" d="M60 4v64" opacity=".65" />
-          <path opacity=".5" d="M6 56h24v-5h10v5h29v-7h16v7h29" />
-          <path
-            strokeWidth="1.8"
-            d="M5 40h14l7-12 7 17 6-9h11l10-20 11 31 6-11h12l5-8 6 12h15"
-          />
-          <circle cx="60" cy="16" r="8" opacity=".6" />
-          <path
-            stroke="none"
-            fill="currentColor"
-            d="M57 13h6v6h-6zM24 26h4v4h-4zM92 26h4v4h-4z"
-          />
-        </>
-      ) : (
-        <>
-          <path opacity=".35" strokeDasharray="2 3" d="M6 36h108M60 4v64" />
-          <path opacity=".65" d="M14 14v44m0-34c0 10 16 5 16 17v12" />
-          <g className="launch-nodes">
-            <circle cx="14" cy="18" r="3.5" />
-            <circle cx="14" cy="53" r="3.5" />
-            <circle cx="30" cy="43" r="3.5" />
-          </g>
-          <path
-            opacity=".5"
-            d="M40 13h22m4 0h15M47 19h25m4 0h20M47 53h14m4 0h18M40 59h8"
-          />
-          <path
-            fill="currentColor"
-            fillOpacity=".12"
-            stroke="none"
-            d="M38 37h74v11H38z"
-          />
-          <path
-            strokeWidth="1.7"
-            d="M42 30h8m-8 12h8m-4-4v8M57 42h19m4 0h10m4 0h11"
-          />
-          <path strokeDasharray="4 2" d="M57 30h36" opacity=".75" />
-        </>
-      )}
-    </svg>
-  );
-}
+const TIME_RANGE_SHORT = ["15m", "1h", "24h"] as const;
 
 export type SetupDraft = {
   projectId: string;
@@ -188,7 +98,6 @@ export type SetupDraft = {
   question: string;
   profileId: string;
   runtimeId: string;
-  // Fresh identity for new sessions; explicit “Reuse setup” presets omit this.
   projectDefaults?: SessionDefaults;
   files: SourceFile[];
 };
@@ -223,7 +132,7 @@ function sessionChoices(
 export function makeInitialSetupDraft({
   profiles,
   connectors,
-  mode = "Red",
+  mode = "Coding",
   projectId = "",
 }: {
   projects?: Project[];
@@ -261,6 +170,12 @@ export function makeInitialSetupDraft({
   };
 }
 
+function shortAutonomyLabel(mode: PermissionModeId) {
+  if (mode === "bypassPermissions") return "Full autonomy";
+  if (mode === "acceptEdits") return "Auto-edits";
+  return "Supervised";
+}
+
 export function Setup({
   draft,
   onChange,
@@ -270,7 +185,6 @@ export function Setup({
   runtimes,
   providers,
   connectors,
-  constants,
   canCancel,
   onCancel,
   onCreated,
@@ -304,9 +218,9 @@ export function Setup({
   const disciplineProfiles = profiles.filter(
     (p) => p.display.group === draft.mode,
   );
-  const selectedProfile = disciplineProfiles.find(
-    (p) => p.id === draft.profileId,
-  );
+  const selectedProfile =
+    disciplineProfiles.find((p) => p.id === draft.profileId) ??
+    disciplineProfiles[0];
   const runtime = runtimes.find((rt) => rt.id === draft.runtimeId);
   const compatibility =
     selectedProfile &&
@@ -322,7 +236,6 @@ export function Setup({
         ? providers.roles.blue
         : providers.roles.red) || providers.roles.default;
 
-  // Explicit consent only lives in this mounted draft, for the exact selection.
   const [picked, setPicked] = useState<{
     scope?: SessionDefaults;
     selection: SelectedModel;
@@ -331,11 +244,16 @@ export function Setup({
   const [preview, setPreview] = useState<EvidenceSnapshot | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [creatingProj, setCreatingProj] = useState(false);
-  const [newProjName, setNewProjName] = useState("");
   const [browsingFolder, setBrowsingFolder] = useState(false);
   const [addingSsh, setAddingSsh] = useState(false);
+  const [openPopover, setOpenPopover] = useState<
+    "machine" | "folder" | "autonomy" | "options" | null
+  >(null);
+  const [creatingProj, setCreatingProj] = useState(false);
+  const [newProjName, setNewProjName] = useState("");
+
   const filePickerRef = useRef<HTMLInputElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
 
   const allMachines = machines?.machines?.length
     ? machines.machines
@@ -368,6 +286,7 @@ export function Setup({
 
   const selectMachine = (targetMachine: ExecutionMachine) => {
     setError("");
+    setOpenPopover(null);
     if (targetMachine.kind === "local") {
       onChange({
         machineId: "local",
@@ -421,28 +340,14 @@ export function Setup({
       : !compatibility?.compatible
         ? compatibility?.reason || "Select a compatible runtime."
         : unavailableModel
-          ? "The selected model is unavailable. Choose a replacement in Model provider."
+          ? "The selected model is unavailable. Choose a replacement in the model selector."
           : !external && effectiveChoice?.requiresConsent && !consent
-            ? "Select this model in Model provider to confirm access, or choose another model."
+            ? "Select this model in the model picker to confirm access, or choose another model."
             : "";
-  const applied = [
-    defaults?.profileId &&
-      defaults.profileId === selectedProfile?.id &&
-      "profile",
-    defaults?.runtimeId && defaults.runtimeId === runtime?.id && "runtime",
-    defaults?.choiceId &&
-      !external &&
-      defaults.choiceId === requested?.id &&
-      "model",
-  ].filter(Boolean);
 
   useEffect(() => {
     let cancelled = false;
-    if (!blue) {
-      setPreview(null);
-      return;
-    }
-    if (draft.sourceType === "splunk") {
+    if (!blue || draft.sourceType === "splunk") {
       setPreview(null);
       return;
     }
@@ -491,7 +396,9 @@ export function Setup({
   const subjectTargets = connectors.savedTargets.filter(
     (t) => t.subject === draft.subject,
   );
-  const loginOptions = connectors.loginProfiles.map((l) => l.label);
+  const loginOptions = connectors.loginProfiles.length
+    ? connectors.loginProfiles.map((l) => l.label)
+    : ["Unauthenticated", "Authenticated User", "Read-only Auditor"];
 
   const applySessionChoices = (projectId: string, mode: Mode) => {
     setError("");
@@ -506,7 +413,6 @@ export function Setup({
       mode,
       inheritedSubject ? "Web App" : draft.subject,
     );
-    // Don't replace a user's own selections when neither project has defaults.
     if (
       changingProject &&
       !defaults?.profileId &&
@@ -517,8 +423,6 @@ export function Setup({
     if (!defaults?.runtimeId && !next.projectDefaults.runtimeId) {
       next.runtimeId = draft.runtimeId;
     }
-    // A Red profile can imply a different asset type. Never carry an enabled
-    // probe, expanded scope, or another asset's target into that change.
     const resetScope =
       next.subject !== draft.subject
         ? {
@@ -529,8 +433,6 @@ export function Setup({
             probeHttp: false,
           }
         : {};
-    // Preserve an explicit non-sensitive model choice when simply switching
-    // disciplines without a project model override, as in unassigned setup.
     if (
       (changingProject || mode !== draft.mode) &&
       manual &&
@@ -597,6 +499,29 @@ export function Setup({
     }
   };
 
+  const handlePrefillPrompt = () => {
+    if (draft.mode === "Red") {
+      const t = draft.target.trim() || "the declared target";
+      const prompt =
+        draft.subject === "Network"
+          ? `Assess external and internal network exposure for ${t}. Cite concrete evidence records with [E1#NNN] and map exposed attack surfaces, segmentation gaps, and hardening priorities.`
+          : draft.subject === "Appliance"
+            ? `Review edge and security appliance posture for ${t} (${draft.loginLabel}). Cite concrete records with [E1#NNN] and evaluate management-plane exposure, configuration weaknesses, and patch priorities.`
+            : `Assess web application security posture for ${t} (${draft.loginLabel} scope). Cite every observation with [E1#NNN] and deliver prioritized findings and verification steps.`;
+      onChange({ question: prompt });
+    } else if (draft.mode === "Blue") {
+      const win = TIME_RANGE_SHORT[draft.rangeIndex] || "15m";
+      const prompt =
+        selectedProfile?.id === "drost.blue.incident-triage"
+          ? `Perform incident triage on frozen snapshot E1 (${win} window). Reconstruct the chronological timeline with [E1#NNN] citations, identify affected principals and source IPs, and recommend containment actions.`
+          : selectedProfile?.id === "drost.blue.detection-audit"
+            ? `Audit detection coverage against frozen snapshot E1 (${win} window). Cite telemetry records with [E1#NNN], highlight blind spots or false-positive drivers, and propose high-signal detection rules.`
+            : `Investigate frozen snapshot E1 (${win} window). Cite records using [E1#NNN], separate benign baseline activity from anomalies, and summarize key findings.`;
+      onChange({ question: prompt });
+    }
+    composerInputRef.current?.focus();
+  };
+
   const handleStart = async () => {
     if (submitting || !selectedProfile || blocked) return;
     const effectiveWorkspacePath = coding
@@ -644,7 +569,7 @@ export function Setup({
         rawText: draft.rawText,
         files: draft.files,
         title: draft.title,
-        question: coding ? "" : draft.question,
+        question: draft.question.trim(),
         profileId: selectedProfile.id,
         runtimeId: draft.runtimeId,
         providerId: external ? null : effectiveChoice?.providerId || "offline",
@@ -659,862 +584,866 @@ export function Setup({
     }
   };
 
+  const activeProject = projects.find((p) => p.id === draft.projectId);
+  const codingFolderName = draft.workspacePath
+    .trim()
+    .replace(/[/\\]+$/, "")
+    .split(/[/\\]/)
+    .pop();
+  const heroTargetName = activeProject?.name || codingFolderName || "";
+
+  const folderDisplayLabel = activeFolderValue
+    ? activeFolderValue.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ||
+      activeFolderValue
+    : coding
+      ? isRemoteMachine
+        ? "Select VM folder"
+        : "Select local folder"
+      : isRemoteMachine
+        ? selectedMachine.defaultWorkspacePath || "~"
+        : "No tool folder";
+
   return (
-    <div className="setup launch">
-      <div className="launch-header">
-        <h1>New session</h1>
-        {canCancel && (
-          <button type="button" className="muted small" onClick={onCancel}>
+    <div className="setup hero-setup">
+      <h1 className="sr-only">New session</h1>
+
+      {canCancel && (
+        <div className="hero-cancel-row">
+          <button type="button" className="hero-subtle-btn" onClick={onCancel}>
             Cancel
           </button>
-        )}
-      </div>
-
-      <div
-        className="launch-agents"
-        role="group"
-        aria-label="Session discipline"
-      >
-        {AGENTS.map(({ mode, label, detail }) => (
-          <button
-            key={mode}
-            type="button"
-            aria-label={label}
-            aria-description={detail}
-            aria-pressed={draft.mode === mode}
-            onClick={() => {
-              if (draft.mode !== mode)
-                applySessionChoices(draft.projectId, mode);
-            }}
-          >
-            <span>
-              <strong>{label}</strong>
-              <small>{detail}</small>
-            </span>
-            <AgentDiagram mode={mode} />
-          </button>
-        ))}
-      </div>
-
-      <div className="launch-machines" role="group" aria-label="Execution machine">
-        <span className="launch-machines-label">
-          {isRemoteMachine ? (
-            <Server size={13} className="teal" />
-          ) : (
-            <Laptop size={13} className="teal" />
-          )}
-          Execution host
-        </span>
-        <div className="launch-machine-pills">
-          {allMachines.map((m) => {
-            const active = m.id === selectedMachine.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                className={`machine-pill ${active ? "active" : ""}`}
-                aria-pressed={active}
-                onClick={() => selectMachine(m)}
-                title={
-                  m.kind === "local"
-                    ? "Run Agent Core Rust locally on this Mac"
-                    : `Run Agent Core Rust over OpenSSH on ${m.user ? `${m.user}@${m.host}` : m.host}`
-                }
-              >
-                <i className={`machine-dot ${m.status}`} />
-                <span className="truncate">{m.label}</span>
-                {m.kind === "ssh" && m.platform && (
-                  <small className="code">{m.platform}</small>
-                )}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="machine-pill machine-add"
-            onClick={() => setAddingSsh(true)}
-          >
-            <Plus size={13} />
-            <span>Connect SSH VM…</span>
-          </button>
-        </div>
-        {allMachines.length > 1 && (
-          <button
-            type="button"
-            className="launch-link muted"
-            onClick={() => onOpenSettings("machines")}
-          >
-            Manage
-          </button>
-        )}
-      </div>
-
-      <div className="launch-body">
-        <section className="launch-scope">
-          <h2>
-            {coding
-              ? isRemoteMachine
-                ? "Remote SSH workspace"
-                : "Local workspace"
-              : blue
-                ? "Event evidence"
-                : "Assessment scope"}
-          </h2>
-          {draft.mode === "Red" && (
-            <div className="launch-assets" role="group" aria-label="Asset type">
-              {SUBJECTS.map((k) => {
-                const Icon = SUBJECT_ICONS[k];
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={draft.subject === k}
-                    onClick={() => switchSubject(k)}
-                  >
-                    <Icon size={15} />
-                    {k}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {coding ? (
-            <>
-              <div className="launch-setting">
-                <span>
-                  {isRemoteMachine ? "Remote VM folder" : "Local folder"}
-                </span>
-                <div className="launch-folder">
-                  <input
-                    type="text"
-                    list={isRemoteMachine ? undefined : "recent-workspaces-list"}
-                    aria-label={
-                      isRemoteMachine ? "Remote VM folder" : "Local folder"
-                    }
-                    className="code"
-                    value={draft.workspacePath}
-                    onChange={(e) =>
-                      onChange({ workspacePath: e.target.value })
-                    }
-                    placeholder={
-                      isRemoteMachine
-                        ? "/home/operator/workspace"
-                        : "/path/to/local/folder"
-                    }
-                  />
-                  {!isRemoteMachine && (
-                    <datalist id="recent-workspaces-list">
-                      {(connectors.recentWorkspaces || []).map((w) => (
-                        <option key={w} value={w} />
-                      ))}
-                    </datalist>
-                  )}
-                  {isRemoteMachine ? (
-                    <button
-                      type="button"
-                      className="s-btn"
-                      onClick={() => setBrowsingFolder(true)}
-                    >
-                      <FolderSearch size={13} />
-                      Browse VM…
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="s-btn"
-                        onClick={() => void handleBrowseFolder()}
-                      >
-                        <FolderOpen size={13} />
-                        Choose folder…
-                      </button>
-                      <button
-                        type="button"
-                        className="s-btn"
-                        aria-label="Interactive directory tree"
-                        title="Interactive directory tree"
-                        onClick={() => setBrowsingFolder(true)}
-                      >
-                        <FolderSearch size={13} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-              <label className="launch-setting">
-                <span>
-                  <Shield size={14} /> Tool autonomy
-                </span>
-                <span className="launch-choice">
-                  <select
-                    aria-label="Tool autonomy"
-                    disabled={!runtime?.bundled}
-                    value={runtime?.bundled ? draft.permissionMode : "external"}
-                    onChange={(e) =>
-                      onChange({
-                        permissionMode: e.target.value as PermissionModeId,
-                      })
-                    }
-                  >
-                    {!runtime?.bundled && (
-                      <option value="external">
-                        Managed by external runtime — review its own permissions
-                      </option>
-                    )}
-                    <option value="default">
-                      Supervised — ask before file edits &amp; shell commands
-                    </option>
-                    <option value="acceptEdits">
-                      Auto-accept edits — allow workspace edits, ask before
-                      commands
-                    </option>
-                    <option value="bypassPermissions">
-                      Full autonomy — run workspace tools &amp; commands without
-                      prompts
-                    </option>
-                  </select>
-                  <ChevronDown size={14} />
-                </span>
-              </label>
-              <div className="launch-hint">
-                <CodeXml size={14} className="teal" />
-                <span>
-                  {isRemoteMachine
-                    ? `${runtime?.name || "Agent Core Rust"} connects over OpenSSH to ${selectedMachine.label} in this remote folder and waits for your first message.`
-                    : `${runtime?.name || "The selected runtime"} opens this folder and waits for your first message.`}
-                </span>
-              </div>
-            </>
-          ) : blue ? (
-            <>
-              <label className="select launch-source">
-                <Database size={16} />
-                <span>Data source</span>
-                <select
-                  aria-label="Data source"
-                  value={draft.sourceType}
-                  onChange={(e) =>
-                    onChange({
-                      sourceType: e.target.value as SetupDraft["sourceType"],
-                    })
-                  }
-                >
-                  <option value="sample_stream">
-                    Telemetry Stream (local dataset)
-                  </option>
-                  <option value="log_import">
-                    Upload or Paste Logs (JSONL / CSV / Syslog)
-                  </option>
-                  <option value="splunk">
-                    Splunk REST Connector{" "}
-                    {connectors.splunk?.configured
-                      ? ""
-                      : "(configure in Settings)"}
-                  </option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-
-              {draft.sourceType === "sample_stream" && (
-                <>
-                  <Select
-                    label="Event stream"
-                    icon={Layers}
-                    options={constants.sampleStreams}
-                    value={constants.sampleStreams[draft.streamIndex]}
-                    onPick={(streamIndex) => onChange({ streamIndex })}
-                  />
-                  <Select
-                    label="Time range"
-                    icon={Clock3}
-                    options={constants.sampleRanges}
-                    value={constants.sampleRanges[draft.rangeIndex]}
-                    onPick={(rangeIndex) => onChange({ rangeIndex })}
-                  />
-                </>
-              )}
-
-              {draft.sourceType === "splunk" && (
-                <>
-                  <label className="select">
-                    <Layers size={16} />
-                    <span>SPL query</span>
-                    <input
-                      type="text"
-                      className="launch-input code"
-                      aria-label="SPL query"
-                      value={draft.query}
-                      onChange={(e) => onChange({ query: e.target.value })}
-                      placeholder="index=auth sourcetype=sso_portal"
-                    />
-                  </label>
-                  <Select
-                    label="Time range"
-                    icon={Clock3}
-                    options={constants.sampleRanges}
-                    value={constants.sampleRanges[draft.rangeIndex]}
-                    onPick={(rangeIndex) => onChange({ rangeIndex })}
-                  />
-                  {!connectors.splunk?.configured && (
-                    <div className="launch-hint split">
-                      <span>Splunk connector token not configured yet.</span>
-                      <button
-                        type="button"
-                        className="teal launch-link"
-                        onClick={() => onOpenSettings("connectors")}
-                      >
-                        Configure Splunk →
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {draft.sourceType === "log_import" && (
-                <div className="launch-text">
-                  <div className="split">
-                    <label htmlFor="launch-logs">Raw event logs</label>
-                    <button
-                      type="button"
-                      className="teal launch-link"
-                      onClick={() => filePickerRef.current?.click()}
-                    >
-                      <Paperclip size={13} /> Attach log files
-                    </button>
-                  </div>
-                  <textarea
-                    id="launch-logs"
-                    rows={4}
-                    className="setup-textarea code"
-                    aria-label="Raw event logs"
-                    value={draft.rawText}
-                    onChange={(e) => onChange({ rawText: e.target.value })}
-                    placeholder="Paste JSONL, CSV or raw log lines…"
-                  />
-                </div>
-              )}
-
-              {preview && <Graph snapshot={preview} />}
-            </>
-          ) : (
-            <>
-              <label className="select">
-                {(() => {
-                  const Icon = SUBJECT_ICONS[draft.subject];
-                  return <Icon size={16} />;
-                })()}
-                <span>
-                  {draft.subject === "Web App" ? "Target URL" : "Target asset"}
-                </span>
-                <input
-                  type="text"
-                  list="saved-red-targets"
-                  aria-label={
-                    draft.subject === "Web App" ? "Target URL" : "Target asset"
-                  }
-                  className="launch-input code"
-                  value={draft.target}
-                  onChange={(e) => onChange({ target: e.target.value })}
-                  placeholder={
-                    draft.subject === "Web App"
-                      ? "Authorized URL"
-                      : draft.subject === "Network"
-                        ? "Authorized network or CIDR"
-                        : "Authorized asset name"
-                  }
-                />
-                <datalist id="saved-red-targets">
-                  {subjectTargets.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </datalist>
-              </label>
-
-              <Select
-                label="Login profile"
-                icon={UserRound}
-                options={
-                  loginOptions.length ? loginOptions : ["Unauthenticated"]
-                }
-                value={
-                  loginOptions.includes(draft.loginLabel)
-                    ? draft.loginLabel
-                    : loginOptions[0] || "Unauthenticated"
-                }
-                onPick={(idx) =>
-                  onChange({
-                    loginLabel: loginOptions[idx] || "Unauthenticated",
-                  })
-                }
-              />
-
-              {draft.subject === "Web App" && (
-                <>
-                  <div className="select launch-toggle">
-                    <span>Include subdomains</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Include subdomains"
-                      aria-checked={draft.includeSubdomains}
-                      onClick={() =>
-                        onChange({
-                          includeSubdomains: !draft.includeSubdomains,
-                        })
-                      }
-                    >
-                      <i />
-                    </button>
-                  </div>
-                  <div className="select launch-toggle">
-                    <span>Probe HTTP security headers (HEAD)</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Probe HTTP security headers"
-                      aria-checked={draft.probeHttp}
-                      onClick={() => onChange({ probeHttp: !draft.probeHttp })}
-                    >
-                      <i />
-                    </button>
-                  </div>
-                </>
-              )}
-
-              <div className="launch-text">
-                <div className="split">
-                  <label htmlFor="launch-notes">
-                    Scope notes <small>Optional</small>
-                  </label>
-                  <button
-                    type="button"
-                    className="teal launch-link"
-                    onClick={() => filePickerRef.current?.click()}
-                  >
-                    <Paperclip size={13} /> Attach artifacts
-                  </button>
-                </div>
-                <textarea
-                  id="launch-notes"
-                  rows={2}
-                  className="setup-textarea"
-                  aria-label="Scope notes"
-                  value={draft.notes}
-                  onChange={(e) => onChange({ notes: e.target.value })}
-                  placeholder="Add scope limits, headers or configuration excerpts…"
-                />
-              </div>
-            </>
-          )}
-
-          <input
-            ref={filePickerRef}
-            hidden
-            multiple
-            type="file"
-            aria-label="Evidence files"
-            onChange={async (e) => {
-              const incoming = Array.from(e.currentTarget.files ?? []);
-              e.currentTarget.value = "";
-              if (!incoming.length) return;
-              try {
-                setError("");
-                const next = await readSafeTextAttachments(
-                  draft.files,
-                  incoming,
-                );
-                onChange({ files: next });
-              } catch (err) {
-                setError(describeError(err));
-              }
-            }}
-          />
-
-          {draft.files.length > 0 && (
-            <div className="setup-files">
-              {draft.files.map((f, idx) => (
-                <span key={idx} className="file-chip">
-                  <FileCode2 size={13} />
-                  <span className="truncate">{f.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${f.name}`}
-                    onClick={() =>
-                      onChange({
-                        files: draft.files.filter((_, j) => j !== idx),
-                      })
-                    }
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          {!coding && (
-            <>
-              <div className="launch-exec-box">
-                <div className="launch-setting">
-                  <span>
-                    {isRemoteMachine ? (
-                      <>
-                        <Server size={13} className="teal" /> Remote VM working
-                        folder
-                      </>
-                    ) : (
-                      <>
-                        <FolderOpen size={13} /> Working folder{" "}
-                        <small>Optional · enables live Read/Edit/Bash tools</small>
-                      </>
-                    )}
-                  </span>
-                  <div className="launch-folder">
-                    <input
-                      type="text"
-                      aria-label={
-                        isRemoteMachine
-                          ? "Remote VM working folder"
-                          : "Working folder"
-                      }
-                      className="code"
-                      value={draft.fieldWorkspacePath}
-                      onChange={(e) =>
-                        onChange({ fieldWorkspacePath: e.target.value })
-                      }
-                      placeholder={
-                        isRemoteMachine
-                          ? selectedMachine.defaultWorkspacePath ||
-                            "~/engagements"
-                          : "Optional local folder for shell & workspace tools"
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="s-btn"
-                      onClick={() => setBrowsingFolder(true)}
-                    >
-                      <FolderSearch size={13} />
-                      {isRemoteMachine ? "Browse VM…" : "Browse…"}
-                    </button>
-                  </div>
-                </div>
-
-                <label className="launch-setting">
-                  <span>
-                    <Shield size={13} /> Tool autonomy
-                  </span>
-                  <span className="launch-choice">
-                    <select
-                      aria-label="Tool autonomy"
-                      disabled={!runtime?.bundled}
-                      value={
-                        runtime?.bundled ? draft.permissionMode : "external"
-                      }
-                      onChange={(e) =>
-                        onChange({
-                          permissionMode: e.target.value as PermissionModeId,
-                        })
-                      }
-                    >
-                      {!runtime?.bundled && (
-                        <option value="external">
-                          Managed by external runtime
-                        </option>
-                      )}
-                      <option value="default">
-                        Supervised — ask before file edits &amp; shell commands
-                      </option>
-                      <option value="acceptEdits">
-                        Auto-accept edits — allow edits, ask before commands
-                      </option>
-                      <option value="bypassPermissions">
-                        Full autonomy — run workspace tools &amp; commands
-                        without prompts
-                      </option>
-                    </select>
-                    <ChevronDown size={14} />
-                  </span>
-                </label>
-              </div>
-
-              <label className="launch-text">
-                <span>
-                  Investigation question <small>Optional</small>
-                </span>
-                <textarea
-                  rows={2}
-                  className="setup-textarea"
-                  aria-label="Initial investigation question"
-                  value={draft.question}
-                  onChange={(e) => onChange({ question: e.target.value })}
-                  placeholder={
-                    blue
-                      ? "Leave blank for a full event review…"
-                      : "Leave blank for a full scope and posture review…"
-                  }
-                />
-              </label>
-            </>
-          )}
-        </section>
-
-        <section className="fields launch-settings">
-          <h2>Session settings</h2>
-          <div className="launch-setting">
-            <span>Project</span>
-            {creatingProj ? (
-              <form
-                className="inline-proj"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newProjName.trim()) {
-                    setCreatingProj(false);
-                    return;
-                  }
-                  const created = await onCreateProject(newProjName.trim());
-                  applySessionChoices(created.id, draft.mode);
-                  setNewProjName("");
-                  setCreatingProj(false);
-                }}
-              >
-                <input
-                  autoFocus
-                  type="text"
-                  value={newProjName}
-                  onChange={(e) => setNewProjName(e.target.value)}
-                  aria-label="New project name"
-                  placeholder="New project name"
-                />
-                <button type="submit" className="teal launch-link">
-                  Add
-                </button>
-              </form>
-            ) : (
-              <div className="launch-project">
-                <div className="launch-choice">
-                  <select
-                    aria-label="Project"
-                    value={draft.projectId}
-                    onChange={(e) =>
-                      applySessionChoices(e.target.value, draft.mode)
-                    }
-                  >
-                    <option value="">None (unassigned)</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-                <button
-                  type="button"
-                  className="icon tiny-icon"
-                  title="Create project"
-                  aria-label="Create project"
-                  onClick={() => setCreatingProj(true)}
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-            )}
-          </div>
-
-          <label className="launch-setting">
-            <span>
-              Session title <small>Optional</small>
-            </span>
-            <input
-              type="text"
-              aria-label="Session title"
-              value={draft.title}
-              onChange={(e) => onChange({ title: e.target.value })}
-              placeholder="Generated automatically if blank"
-            />
-          </label>
-          {defaults && Object.keys(defaults).length > 0 && (
-            <div className="setup-project-defaults">
-              <Folder size={14} />
-              <span className="grow">
-                Project defaults ·{" "}
-                {applied.length ? applied.join(", ") : "none applied"}
-              </span>
-              {applied.length < Object.keys(defaults).length && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySessionChoices(draft.projectId, draft.mode)
-                  }
-                >
-                  Reapply
-                </button>
-              )}
-            </div>
-          )}
-          <label className="launch-setting">
-            <span>Agent profile</span>
-            <span className="launch-choice">
-              <select
-                aria-label="Agent profile"
-                value={selectedProfile?.id || ""}
-                onChange={(e) => onChange({ profileId: e.target.value })}
-              >
-                {!selectedProfile && (
-                  <option value="" disabled>
-                    Unavailable profile
-                  </option>
-                )}
-                {disciplineProfiles.map((p) => (
-                  <option key={`${p.id}@${p.version}`} value={p.id}>
-                    {p.display.label} (v{p.version})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} />
-            </span>
-          </label>
-
-          <label className="launch-setting">
-            <span>Runtime</span>
-            <span className="launch-choice">
-              <select
-                aria-label="Runtime"
-                value={draft.runtimeId}
-                onChange={(e) => {
-                  if (manual?.selection.consent) setPicked(null);
-                  onChange({
-                    runtimeId: e.target.value,
-                    permissionMode: "default",
-                  });
-                }}
-              >
-                {!runtime && (
-                  <option value={draft.runtimeId} disabled>
-                    Unavailable runtime
-                  </option>
-                )}
-                {runtimes.map((rt) => {
-                  const compat = selectedProfile
-                    ? matchRuntimeCompatibility(selectedProfile, rt)
-                    : { compatible: true, reason: "" };
-                  return (
-                    <option
-                      key={rt.id}
-                      value={rt.id}
-                      disabled={!compat.compatible}
-                    >
-                      {rt.name}
-                      {rt.bundled ? " · Packaged" : ""}
-                      {!compat.compatible
-                        ? ` — Unavailable (${compat.reason})`
-                        : ""}
-                    </option>
-                  );
-                })}
-              </select>
-              <ChevronDown size={14} />
-            </span>
-          </label>
-
-          <div
-            className="launch-setting"
-            onKeyDown={(event) => {
-              // Let ModelPicker handle Escape without also closing this draft.
-              if (
-                event.key === "Escape" &&
-                event.currentTarget.querySelector(".mp-popover")
-              ) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <span>Model provider</span>
-            {external ? (
-              <span className="launch-managed">Managed by {runtime.name}</span>
-            ) : !providers.choices.length ? (
-              <button
-                type="button"
-                className="launch-link teal"
-                onClick={() => onOpenSettings("models")}
-              >
-                Model settings <ArrowUpRight size={13} />
-              </button>
-            ) : (
-              <ModelPicker
-                key={`${draft.projectId}:${draft.mode}:${draft.runtimeId}`}
-                upward
-                choices={providers.choices}
-                current={selectedModel}
-                preferredRoleProviderId={preferredRole}
-                onPick={(selection) => {
-                  const choice = providers.choices.find(
-                    (c) =>
-                      c.providerId === selection.providerId &&
-                      c.model === selection.model,
-                  );
-                  if (choice)
-                    setPicked({
-                      scope: defaults,
-                      selection,
-                      access: choice.access,
-                    });
-                }}
-                onOpenProvidersSettings={() => onOpenSettings("models")}
-                onRefresh={onRefreshProviders}
-              />
-            )}
-          </div>
-        </section>
-      </div>
-
-      {(blocked || error) && (
-        <div role="alert" className="code-error">
-          {blocked || error}
         </div>
       )}
 
-      <footer className="launch-footer">
-        <span className="caption launch-footer-meta">
-          <Cpu size={14} />
-          {external ? (
-            `${runtime.name} · external provider`
-          ) : unavailableModel ? (
-            "Choose a model"
-          ) : !effectiveChoice || effectiveChoice.source === "offline" ? (
-            "Offline diagnostic · Runs without a model"
-          ) : (
-            <span>
-              {effectiveChoice.profile} · {effectiveChoice.model}
-            </span>
-          )}
-          {isRemoteMachine && (
-            <span className="relay-pill" title="LLM requests tunnel over ssh -R 127.0.0.1; API keys never touch the remote VM">
-              <Lock size={11} />
-              SSH · {selectedMachine.label}
-              {!external &&
-              effectiveChoice &&
-              effectiveChoice.source !== "offline"
-                ? " · Zero-Secret Relay"
-                : ""}
-            </span>
-          )}
-        </span>
+      {/* Centered 3-pill discipline switcher matching T3-style Drost Studio */}
+      <div
+        className="hero-discipline-tabs"
+        role="group"
+        aria-label="Session discipline"
+      >
         <button
           type="button"
-          className="primary"
-          disabled={
-            submitting || !!blocked || (coding && !draft.workspacePath.trim())
-          }
-          onClick={() => void handleStart()}
+          data-mode="Red"
+          aria-label="Red Agent"
+          aria-pressed={draft.mode === "Red"}
+          onClick={() => {
+            if (draft.mode !== "Red")
+              applySessionChoices(draft.projectId, "Red");
+          }}
         >
-          {submitting ? "Starting…" : "Start session"}{" "}
-          <ArrowUpRight size={16} />
+          <DrostRedMark size={14} />
+          <span>Red Agent</span>
         </button>
-      </footer>
+        <button
+          type="button"
+          data-mode="Blue"
+          aria-label="Blue Agent"
+          aria-pressed={draft.mode === "Blue"}
+          onClick={() => {
+            if (draft.mode !== "Blue")
+              applySessionChoices(draft.projectId, "Blue");
+          }}
+        >
+          <DrostBlueMark size={14} />
+          <span>Blue Agent</span>
+        </button>
+        <button
+          type="button"
+          data-mode="Coding"
+          aria-label="Coding Agent"
+          aria-pressed={draft.mode === "Coding"}
+          onClick={() => {
+            if (draft.mode !== "Coding")
+              applySessionChoices(draft.projectId, "Coding");
+          }}
+        >
+          <DrostCodingMark size={14} />
+          <span>Coding Agent</span>
+        </button>
+      </div>
+
+      {/* Mode-specific center hero surface */}
+      {coding ? (
+        <div className="hero-coding-head">
+          <h2 className="hero-headline">
+            {heroTargetName ? (
+              <>
+                What should we build in <strong>{heroTargetName}</strong>?
+              </>
+            ) : (
+              "What should we build?"
+            )}
+          </h2>
+          <button
+            type="button"
+            className="hero-subproject"
+            onClick={() =>
+              setOpenPopover(openPopover === "options" ? null : "options")
+            }
+          >
+            {activeProject
+              ? `Project: ${activeProject.name}`
+              : "or start without a project"}
+          </button>
+          <div className="hero-coding-sub">
+            <span>
+              Drost Agent Core workspace mode · Read, Glob, Grep, Edit, Write,
+              Bash, diffs &amp; terminal
+            </span>
+            {isRemoteMachine ? (
+              <button
+                type="button"
+                className="hero-folder-cta"
+                onClick={() => setBrowsingFolder(true)}
+              >
+                <FolderSearch size={13} className="teal" />
+                Browse VM…
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="hero-folder-cta"
+                  onClick={() => void handleBrowseFolder()}
+                >
+                  <FolderOpen size={13} className="teal" />
+                  Choose folder…
+                </button>
+                <button
+                  type="button"
+                  className="hero-folder-cta"
+                  aria-label="Interactive directory tree"
+                  title="Interactive directory tree"
+                  onClick={() => setBrowsingFolder(true)}
+                >
+                  <FolderSearch size={13} className="teal" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : draft.mode === "Red" ? (
+        <div className="hero-scope-card red-card">
+          <div className="hero-segmented" role="group" aria-label="Asset type">
+            {SUBJECTS.map((k) => {
+              const Icon = SUBJECT_ICONS[k];
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={draft.subject === k}
+                  onClick={() => switchSubject(k)}
+                >
+                  <Icon size={13.5} className="red-icon" />
+                  <span>{k}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hero-red-grid">
+            <label className="hero-field">
+              <span>
+                {draft.subject === "Web App"
+                  ? "Target URL"
+                  : "Target asset / CIDR"}
+              </span>
+              <input
+                type="text"
+                list="saved-red-targets"
+                aria-label={
+                  draft.subject === "Web App" ? "Target URL" : "Target asset"
+                }
+                className="code"
+                value={draft.target}
+                onChange={(e) => onChange({ target: e.target.value })}
+                placeholder={
+                  draft.subject === "Web App"
+                    ? "https://app.acme.internal"
+                    : draft.subject === "Network"
+                      ? "10.0.0.0/24"
+                      : "fw-edge-01.acme.internal"
+                }
+              />
+              <datalist id="saved-red-targets">
+                {subjectTargets.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </datalist>
+            </label>
+
+            <label className="hero-field">
+              <span>Login profile</span>
+              <select
+                aria-label="Login profile"
+                value={
+                  loginOptions.includes(draft.loginLabel)
+                    ? draft.loginLabel
+                    : loginOptions[0]
+                }
+                onChange={(e) => onChange({ loginLabel: e.target.value })}
+              >
+                {loginOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <textarea
+            rows={2}
+            aria-label="Scope notes"
+            className="hero-notes code"
+            value={draft.notes}
+            onChange={(e) => onChange({ notes: e.target.value })}
+            placeholder="Optional scope observations, HTTP headers, open port banners, or configuration excerpts to freeze into E1..."
+          />
+
+          <div className="hero-card-foot">
+            <div className="hero-checks">
+              {draft.subject === "Web App" && (
+                <>
+                  <label className="hero-check">
+                    <input
+                      type="checkbox"
+                      aria-label="Include subdomains"
+                      checked={draft.includeSubdomains}
+                      onChange={(e) =>
+                        onChange({ includeSubdomains: e.target.checked })
+                      }
+                    />
+                    <span>Include subdomains</span>
+                  </label>
+                  <label className="hero-check">
+                    <input
+                      type="checkbox"
+                      aria-label="Probe HTTP security headers"
+                      checked={draft.probeHttp}
+                      onChange={(e) =>
+                        onChange({ probeHttp: e.target.checked })
+                      }
+                    />
+                    <span>HTTP header snapshot (E1)</span>
+                  </label>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="hero-prefill red"
+              onClick={handlePrefillPrompt}
+            >
+              <FileText size={12} />
+              Prefill assessment prompt
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="hero-scope-card blue-card">
+          <div
+            className="hero-segmented"
+            role="group"
+            aria-label="Blue investigation profile"
+          >
+            {BLUE_PROFILES.map((bp) => {
+              const Icon = bp.icon;
+              const active = selectedProfile?.id === bp.id;
+              return (
+                <button
+                  key={bp.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChange({ profileId: bp.id })}
+                >
+                  <Icon size={13.5} className="teal" />
+                  <span>{bp.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hero-blue-controls">
+            <div className="hero-source-pills">
+              <button
+                type="button"
+                aria-pressed={
+                  draft.sourceType === "sample_stream" && draft.streamIndex === 0
+                }
+                onClick={() =>
+                  onChange({ sourceType: "sample_stream", streamIndex: 0 })
+                }
+              >
+                Auth Stream
+              </button>
+              <button
+                type="button"
+                aria-pressed={
+                  draft.sourceType === "sample_stream" && draft.streamIndex === 1
+                }
+                onClick={() =>
+                  onChange({ sourceType: "sample_stream", streamIndex: 1 })
+                }
+              >
+                Gateway Stream
+              </button>
+              <button
+                type="button"
+                aria-pressed={draft.sourceType === "log_import"}
+                onClick={() => onChange({ sourceType: "log_import" })}
+              >
+                Paste JSONL / Logs
+              </button>
+              {(connectors.splunk?.configured ||
+                draft.sourceType === "splunk") && (
+                <button
+                  type="button"
+                  aria-pressed={draft.sourceType === "splunk"}
+                  onClick={() => onChange({ sourceType: "splunk" })}
+                >
+                  Splunk
+                </button>
+              )}
+            </div>
+
+            <div className="hero-range-pills" role="group" aria-label="Time range">
+              {TIME_RANGE_SHORT.map((rng, idx) => (
+                <button
+                  key={rng}
+                  type="button"
+                  className="code"
+                  aria-pressed={draft.rangeIndex === idx}
+                  onClick={() => onChange({ rangeIndex: idx })}
+                >
+                  {rng}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {draft.sourceType === "log_import" ? (
+            <textarea
+              rows={3}
+              aria-label="Raw event logs"
+              className="hero-notes code"
+              value={draft.rawText}
+              onChange={(e) => onChange({ rawText: e.target.value })}
+              placeholder="Paste JSONL, CloudTrail, Zeek, CSV, or syslog lines to freeze into E1..."
+            />
+          ) : draft.sourceType === "splunk" ? (
+            <input
+              type="text"
+              aria-label="SPL query"
+              className="hero-splunk-input code"
+              value={draft.query}
+              onChange={(e) => onChange({ query: e.target.value })}
+              placeholder="index=auth sourcetype=sso_portal"
+            />
+          ) : (
+            <div className="hero-e1-bar">
+              <div className="hero-e1-meta">
+                <strong>
+                  Frozen E1 snapshot ·{" "}
+                  {draft.streamIndex === 0
+                    ? "Authentication & token anomaly burst"
+                    : "Edge gateway & policy enforcement trace"}
+                </strong>
+                <span>
+                  {preview
+                    ? `${preview.total} immutable records (${preview.normal} ${preview.labels[0].toLowerCase()}, ${preview.exceptions} ${preview.labels[1].toLowerCase()}) · [E1#001..${String(preview.total).padStart(3, "0")}]`
+                    : "Immutable evidence records mounted into E1 ([E1#NNN])"}
+                </span>
+              </div>
+              <div className="hero-sparkline" aria-hidden="true">
+                <i style={{ height: "10px" }} />
+                <i style={{ height: "15px" }} />
+                <i style={{ height: "8px" }} />
+                <i className="hot" style={{ height: "20px" }} />
+                <i className="hot" style={{ height: "16px" }} />
+                <i style={{ height: "11px" }} />
+              </div>
+            </div>
+          )}
+
+          <div className="hero-card-foot">
+            <span className="hero-card-caption">
+              Isolated Blue investigation workspace · Read-only frozen E1
+              evidence{" "}
+              {draft.sourceType === "log_import" && (
+                <button
+                  type="button"
+                  className="hero-inline-link"
+                  onClick={() => filePickerRef.current?.click()}
+                >
+                  <Paperclip size={12} /> Attach log files
+                </button>
+              )}
+            </span>
+            <button
+              type="button"
+              className="hero-prefill blue"
+              onClick={handlePrefillPrompt}
+            >
+              <FileText size={12} />
+              Prefill investigation prompt
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Hidden evidence/context file input */}
+      <input
+        ref={filePickerRef}
+        hidden
+        multiple
+        type="file"
+        aria-label="Evidence files"
+        onChange={async (e) => {
+          const incoming = Array.from(e.currentTarget.files ?? []);
+          e.currentTarget.value = "";
+          if (!incoming.length) return;
+          try {
+            setError("");
+            const next = await readSafeTextAttachments(draft.files, incoming);
+            onChange({ files: next });
+          } catch (err) {
+            setError(describeError(err));
+          }
+        }}
+      />
+
+      {/* Centered Hero Chat Composer Box (matching Images 5, 6, 7) */}
+      <div className="hero-composer fields">
+        {draft.files.length > 0 && (
+          <div className="setup-files hero-files">
+            {draft.files.map((f, idx) => (
+              <span key={idx} className="file-chip">
+                <FileCode2 size={13} />
+                <span className="truncate">{f.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  onClick={() =>
+                    onChange({
+                      files: draft.files.filter((_, j) => j !== idx),
+                    })
+                  }
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <textarea
+          ref={composerInputRef}
+          rows={2}
+          aria-label="Initial investigation question"
+          value={draft.question}
+          onChange={(e) => onChange({ question: e.target.value })}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              void handleStart();
+            }
+          }}
+          placeholder="Ask anything. @ files, $ skills, / commands"
+        />
+
+        <div
+          className="hero-composer-bar"
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              event.currentTarget.querySelector(".mp-popover")
+            ) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <button
+            type="button"
+            className="icon hero-attach-btn"
+            aria-label="Attach files"
+            title="Attach evidence or context files"
+            onClick={() => filePickerRef.current?.click()}
+          >
+            <Paperclip size={15} />
+          </button>
+
+          <div className="grow" />
+
+          {external ? (
+            <span className="hero-ext-label">Managed by {runtime.name}</span>
+          ) : (
+            <ModelPicker
+              key={`${draft.projectId}:${draft.mode}:${draft.runtimeId}`}
+              upward
+              compact
+              choices={providers.choices}
+              current={selectedModel}
+              preferredRoleProviderId={preferredRole}
+              onPick={(selection) => {
+                const choice = providers.choices.find(
+                  (c) =>
+                    c.providerId === selection.providerId &&
+                    c.model === selection.model,
+                );
+                if (choice)
+                  setPicked({
+                    scope: defaults,
+                    selection,
+                    access: choice.access,
+                  });
+              }}
+              onOpenProvidersSettings={() => onOpenSettings("models")}
+              onRefresh={onRefreshProviders}
+            />
+          )}
+
+          <button
+            type="button"
+            className="hero-send-btn"
+            aria-label="Start session"
+            title="Start session"
+            disabled={
+              submitting || !!blocked || (coding && !draft.workspacePath.trim())
+            }
+            onClick={() => void handleStart()}
+          >
+            <ArrowUp size={15} />
+            <span className="sr-only">Start session</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Quiet Context & Execution Strip Underneath Hero Composer */}
+      <div className="hero-context-strip">
+        <div className="hero-ctx-left">
+          {/* Machine Switcher Pill */}
+          <div className="hero-pop-anchor">
+            <button
+              type="button"
+              className={`hero-ctx-pill ${isRemoteMachine ? "lit" : ""}`}
+              onClick={() =>
+                setOpenPopover(openPopover === "machine" ? null : "machine")
+              }
+              title="Select local or remote OpenSSH execution machine"
+            >
+              {isRemoteMachine ? (
+                <Server size={12.5} className="teal" />
+              ) : (
+                <Laptop size={12.5} />
+              )}
+              <span className="truncate">{selectedMachine.label}</span>
+              {isRemoteMachine &&
+                !external &&
+                effectiveChoice &&
+                effectiveChoice.source !== "offline" && (
+                  <span className="relay-pill hero-relay-tag">
+                    <Lock size={10} /> Zero-Secret Relay
+                  </span>
+                )}
+              <ChevronDown size={11} />
+            </button>
+
+            {openPopover === "machine" && (
+              <div className="hero-popover">
+                <div className="hero-pop-title">Execution host</div>
+                {allMachines.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`hero-pop-item machine-pill ${m.id === selectedMachine.id ? "active" : ""}`}
+                    onClick={() => selectMachine(m)}
+                  >
+                    <i className={`machine-dot ${m.status}`} />
+                    <span className="grow truncate">{m.label}</span>
+                    {m.kind === "ssh" && m.platform && (
+                      <small className="code">{m.platform}</small>
+                    )}
+                    {m.id === selectedMachine.id && (
+                      <Check size={13} className="teal" />
+                    )}
+                  </button>
+                ))}
+                <div className="hero-pop-sep" />
+                <button
+                  type="button"
+                  className="hero-pop-item teal"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    setAddingSsh(true);
+                  }}
+                >
+                  <Plus size={13} />
+                  <span>Connect SSH VM…</span>
+                </button>
+                <button
+                  type="button"
+                  className="hero-pop-item muted"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    onOpenSettings("machines");
+                  }}
+                >
+                  <Server size={13} />
+                  <span>Manage SSH machines…</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Working Folder Pill (inline editable path input for Coding, click-to-browse pill for Red/Blue) */}
+          {coding ? (
+            <label
+              className="hero-ctx-pill hero-folder-input-pill"
+              title={draft.workspacePath || "Workspace folder path"}
+            >
+              <Folder size={12.5} />
+              <input
+                type="text"
+                list={isRemoteMachine ? undefined : "recent-workspaces-list"}
+                aria-label={
+                  isRemoteMachine ? "Remote VM folder" : "Local folder"
+                }
+                className="code"
+                value={draft.workspacePath}
+                onChange={(e) => onChange({ workspacePath: e.target.value })}
+                placeholder={
+                  isRemoteMachine ? "Select VM folder" : "Select local folder"
+                }
+              />
+              {!isRemoteMachine && (
+                <datalist id="recent-workspaces-list">
+                  {(connectors.recentWorkspaces || []).map((w) => (
+                    <option key={w} value={w} />
+                  ))}
+                </datalist>
+              )}
+            </label>
+          ) : (
+            <button
+              type="button"
+              className="hero-ctx-pill"
+              onClick={() => setBrowsingFolder(true)}
+              title={
+                activeFolderValue ||
+                "Select working folder on execution machine"
+              }
+            >
+              <Folder size={12.5} />
+              <span className="truncate">{folderDisplayLabel}</span>
+            </button>
+          )}
+
+          {isRemoteMachine && !coding && (
+            <button
+              type="button"
+              className="hero-ctx-pill teal"
+              onClick={() => setBrowsingFolder(true)}
+            >
+              <FolderSearch size={12} />
+              <span>Browse VM…</span>
+            </button>
+          )}
+        </div>
+
+        <div className="hero-ctx-right">
+          {/* Session Options (Title, Project, Profile, Runtime) */}
+          <div className="hero-pop-anchor">
+            <button
+              type="button"
+              className="hero-ctx-pill"
+              aria-label="Session options"
+              onClick={() =>
+                setOpenPopover(openPopover === "options" ? null : "options")
+              }
+            >
+              <SlidersHorizontal size={12} />
+              <span>{draft.title.trim() || "Options"}</span>
+            </button>
+
+            {openPopover === "options" && (
+              <div className="hero-popover right wide">
+                <label className="hero-opt-field">
+                  <span>Session title</span>
+                  <input
+                    type="text"
+                    aria-label="Session title"
+                    value={draft.title}
+                    onChange={(e) => onChange({ title: e.target.value })}
+                    placeholder="Generated automatically if blank"
+                  />
+                </label>
+
+                <div className="hero-opt-field">
+                  <span>Project</span>
+                  {creatingProj ? (
+                    <form
+                      className="hero-inline-proj"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!newProjName.trim()) {
+                          setCreatingProj(false);
+                          return;
+                        }
+                        const created = await onCreateProject(
+                          newProjName.trim(),
+                        );
+                        applySessionChoices(created.id, draft.mode);
+                        setNewProjName("");
+                        setCreatingProj(false);
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        type="text"
+                        aria-label="New project name"
+                        value={newProjName}
+                        onChange={(e) => setNewProjName(e.target.value)}
+                        placeholder="Project name"
+                      />
+                      <button type="submit" className="teal">
+                        Add
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="hero-inline-proj">
+                      <select
+                        aria-label="Project"
+                        value={draft.projectId}
+                        onChange={(e) =>
+                          applySessionChoices(e.target.value, draft.mode)
+                        }
+                      >
+                        <option value="">None (unassigned)</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        aria-label="Create project"
+                        onClick={() => setCreatingProj(true)}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <label className="hero-opt-field">
+                  <span>Agent profile</span>
+                  <select
+                    aria-label="Agent profile"
+                    value={selectedProfile?.id || ""}
+                    onChange={(e) => onChange({ profileId: e.target.value })}
+                  >
+                    {disciplineProfiles.map((p) => (
+                      <option key={`${p.id}@${p.version}`} value={p.id}>
+                        {p.display.label} (v{p.version})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="hero-opt-field">
+                  <span>Runtime</span>
+                  <select
+                    aria-label="Runtime"
+                    value={draft.runtimeId}
+                    onChange={(e) => {
+                      if (manual?.selection.consent) setPicked(null);
+                      onChange({
+                        runtimeId: e.target.value,
+                        permissionMode: "default",
+                      });
+                    }}
+                  >
+                    {runtimes.map((rt) => {
+                      const compat = selectedProfile
+                        ? matchRuntimeCompatibility(selectedProfile, rt)
+                        : { compatible: true, reason: "" };
+                      return (
+                        <option
+                          key={rt.id}
+                          value={rt.id}
+                          disabled={!compat.compatible}
+                        >
+                          {rt.name}
+                          {rt.bundled ? " · Packaged" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Universal Tool Autonomy Pill / Select */}
+          <label className="hero-autonomy-pill">
+            {draft.permissionMode === "bypassPermissions" ? (
+              <Zap size={12} className="red-icon" />
+            ) : (
+              <Lock size={12} />
+            )}
+            <select
+              aria-label="Tool autonomy"
+              disabled={!runtime?.bundled}
+              value={runtime?.bundled ? draft.permissionMode : "external"}
+              onChange={(e) =>
+                onChange({
+                  permissionMode: e.target.value as PermissionModeId,
+                })
+              }
+            >
+              {!runtime?.bundled && (
+                <option value="external">External permissions</option>
+              )}
+              <option value="default">Supervised</option>
+              <option value="acceptEdits">Auto-accept edits</option>
+              <option value="bypassPermissions">Full autonomy</option>
+            </select>
+            <span className="hero-autonomy-display">
+              {runtime?.bundled
+                ? shortAutonomyLabel(draft.permissionMode)
+                : "External"}
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {/* Also expose quick Connect SSH VM button directly when user wants 1-click access */}
+      {allMachines.length === 1 && (
+        <div className="hero-ssh-hint">
+          <button
+            type="button"
+            className="hero-subtle-btn"
+            onClick={() => setAddingSsh(true)}
+          >
+            <Server size={12} /> Connect SSH VM…
+          </button>
+        </div>
+      )}
+
+      {(blocked || error) && (
+        <div role="alert" className="code-error hero-error">
+          {blocked || error}
+        </div>
+      )}
 
       {browsingFolder && (
         <FolderBrowserModal

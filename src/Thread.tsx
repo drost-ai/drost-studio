@@ -3,9 +3,7 @@ import {
   AlertTriangle,
   ArrowUp,
   CornerDownLeft,
-  Eye,
   GitBranch,
-  Library,
   ListPlus,
   Pencil,
   Quote,
@@ -20,9 +18,7 @@ import {
   FileCheck2,
   FileCode2,
   FileEdit,
-  FileText,
   FolderOpen,
-  Layers,
   LoaderCircle,
   Lock,
   MessagesSquare,
@@ -57,7 +53,7 @@ import {
 import { CopyText, FormattedDraft, IconButton } from "./Controls";
 import { ModelPicker, type SelectedModel } from "./ModelPicker";
 
-import { ThreadFind, useThreadScroll } from "./ThreadNavigation";
+import { ThreadFind, TurnScrubber, useThreadScroll } from "./ThreadNavigation";
 import {
   Attachment,
   CompletionList,
@@ -638,62 +634,76 @@ function Question({
   );
 }
 
-function RunInfo({
+function formatRunDuration(run: CaseRun, nowMs: number): string {
+  const started = Date.parse(run.startedAt);
+  const end =
+    run.status === "running" ? nowMs : Date.parse(run.completedAt || "");
+  if (!Number.isFinite(started) || !Number.isFinite(end)) return "1s";
+  const seconds = Math.max(1, Math.round((end - started) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return rem ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
+function WorkTraceFold({
   run,
-  awaitingApproval,
+  thoughtText,
+  toolCalls,
+  hasAnswer,
 }: {
   run: CaseRun;
-  awaitingApproval: boolean;
+  thoughtText: string;
+  toolCalls: ToolCallRecord[];
+  hasAnswer: boolean;
 }) {
   const live = run.status === "running";
+  const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(Date.now);
+
   useEffect(() => {
     if (!live) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [live]);
-  const started = Date.parse(run.startedAt);
-  const end = live ? now : Date.parse(run.completedAt || "");
-  const seconds = Math.max(0, Math.floor((end - started) / 1000));
-  const duration =
-    seconds < 60
-      ? `${seconds}s`
-      : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-  const usage = run.usage;
+
+  if (!thoughtText && toolCalls.length === 0) return null;
+
+  const duration = formatRunDuration(run, now);
+  const activeTool = [...toolCalls]
+    .reverse()
+    .find((t) => t.status === "in_progress" || t.status === "pending");
+
+  const label =
+    live && !hasAnswer
+      ? activeTool
+        ? `Working · ${activeTool.title || activeTool.name} (${duration})`
+        : `Thinking · ${duration}`
+      : `Worked for ${duration}`;
+
   return (
-    <div className="dc-run-info">
-      <div>
-        {Number.isFinite(started) && (
-          <time
-            dateTime={run.startedAt}
-            title={new Date(started).toLocaleString()}
-          >
-            {new Date(started).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </time>
+    <div className={`work-fold ${live && !hasAnswer ? "is-working" : ""}`}>
+      <button
+        type="button"
+        className="work-fold-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span>{label}</span>
+        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+      </button>
+      <div className="work-fold-body" hidden={!expanded}>
+        {thoughtText && (
+          <ThinkingRow text={thoughtText} running={live && !hasAnswer} />
         )}
-        <span
-          className="dc-phase"
-          data-state={awaitingApproval ? "approval" : run.status}
-        >
-          {live && <i className="dot" />}
-          {awaitingApproval ? "Awaiting approval" : run.status}
-          {Number.isFinite(seconds) && ` · ${duration}`}
-        </span>
-        {usage?.inputTokens != null && (
-          <span>{usage.inputTokens.toLocaleString()} tokens in</span>
-        )}
-        {usage?.outputTokens != null && (
-          <span>{usage.outputTokens.toLocaleString()} tokens out</span>
-        )}
-        {run.inherited && <span>Inherited turn</span>}
-        {run.continuity && (
-          <span>Context: {run.continuity.replaceAll("_", " ")}</span>
+        {toolCalls.length > 0 && (
+          <div className="tool-list" aria-label="Tool executions">
+            {toolCalls.map((tc) => (
+              <ToolCallRow key={tc.id} tool={tc} running={live} />
+            ))}
+          </div>
         )}
       </div>
-      {run.contextNote && <p>{run.contextNote}</p>}
     </div>
   );
 }
@@ -754,8 +764,9 @@ export function Thread({
 
   return (
     <div className="lane thread drost-chat" ref={lane}>
+      <TurnScrubber runs={c.runs} lane={lane} liveChunks={liveChunks} />
       <ThreadFind lane={lane} />
-      {!coding && c.question && (
+      {!coding && c.runs.length === 0 && c.question && (
         <Question
           text={c.question}
           archived={locked}
@@ -766,66 +777,63 @@ export function Thread({
 
       {latestSnapshot &&
         (coding ? (
-          <div className="snapshot coding-banner">
-            <div className="graph">
-              <div className="split">
-                <strong className="inline-actions">
-                  {c.config.machineId && c.config.machineId !== "local" ? (
-                    <Server size={15} className="teal" />
-                  ) : (
-                    <FolderOpen size={15} className="teal" />
-                  )}
-                  <span className="code">
-                    {c.config.machineId && c.config.machineId !== "local"
-                      ? `${c.config.machineLabel || c.config.machineId}:${c.config.workspacePath || latestSnapshot.sourceLabel}`
-                      : c.config.workspacePath || latestSnapshot.sourceLabel}
-                  </span>
-                  {c.config.machineId && c.config.machineId !== "local" && (
-                    <span className="relay-pill">
-                      <Lock size={11} /> Zero-Secret SSH Relay
+          c.runs.length === 0 ? (
+            <div className="snapshot coding-banner">
+              <div className="graph">
+                <div className="split">
+                  <strong className="inline-actions">
+                    {c.config.machineId && c.config.machineId !== "local" ? (
+                      <Server size={14} className="teal" />
+                    ) : (
+                      <FolderOpen size={14} className="teal" />
+                    )}
+                    <span className="code">
+                      {c.config.machineId && c.config.machineId !== "local"
+                        ? `${c.config.machineLabel || c.config.machineId}:${c.config.workspacePath || latestSnapshot.sourceLabel}`
+                        : c.config.workspacePath || latestSnapshot.sourceLabel}
                     </span>
-                  )}
-                </strong>
-                <span className="code muted inline-actions">
-                  <PermissionModeIcon
-                    mode={c.permissionMode || "default"}
-                    size={13}
-                  />
-                  {permissionModeLabel(c.permissionMode)}
-                </span>
+                    {c.config.machineId && c.config.machineId !== "local" && (
+                      <span className="relay-pill">
+                        <Lock size={10} /> Zero-Secret SSH Relay
+                      </span>
+                    )}
+                  </strong>
+                  <span className="code muted inline-actions">
+                    <PermissionModeIcon
+                      mode={c.permissionMode || "default"}
+                      size={12}
+                    />
+                    {permissionModeLabel(c.permissionMode)}
+                  </span>
+                </div>
               </div>
-              <div className="caption mt-small">
-                {c.config.machineId && c.config.machineId !== "local"
-                  ? `Agent Core Rust runs remotely over OpenSSH on ${c.config.machineLabel || c.config.machineId}. API keys remain on this Mac.`
-                  : "Workspace tools use the selected autonomy mode. Review requests before approving."}
+              <div className="snapshot-actions">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDialog({
+                      kind: "evidence",
+                      revision: latestSnapshot.revision,
+                    })
+                  }
+                >
+                  <Table size={13} />
+                  Inspect folder listing ({Math.max(
+                    0,
+                    latestSnapshot.total - 1,
+                  )}{" "}
+                  items)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDialog({ kind: "refresh" })}
+                >
+                  <RefreshCw size={13} />
+                  Rescan folder
+                </button>
               </div>
             </div>
-            <div className="snapshot-actions">
-              <button
-                type="button"
-                onClick={() =>
-                  openDialog({
-                    kind: "evidence",
-                    revision: latestSnapshot.revision,
-                  })
-                }
-              >
-                <Table size={14} />
-                Inspect folder listing ({Math.max(
-                  0,
-                  latestSnapshot.total - 1,
-                )}{" "}
-                items)
-              </button>
-              <button
-                type="button"
-                onClick={() => openDialog({ kind: "refresh" })}
-              >
-                <RefreshCw size={14} />
-                Rescan folder
-              </button>
-            </div>
-          </div>
+          ) : null
         ) : (
           <div className="snapshot dc-source">
             <div className="dc-source-line">
@@ -840,7 +848,7 @@ export function Thread({
                   })
                 }
               >
-                <Table size={14} /> Inspect E{latestSnapshot.revision} (
+                <Table size={13} /> Inspect E{latestSnapshot.revision} (
                 {latestSnapshot.total})
               </button>
               <span
@@ -887,42 +895,33 @@ export function Thread({
               )}
               <button
                 type="button"
+                onClick={() =>
+                  openDialog({
+                    kind: "compare",
+                    revision: latestSnapshot.revision,
+                  })
+                }
+              >
+                <MessagesSquare size={12.5} /> Ask another agent
+              </button>
+              <button
+                type="button"
+                onClick={() => openDialog({ kind: "refresh" })}
+              >
+                <RefreshCw size={12.5} /> Refresh evidence
+              </button>
+              <button
+                type="button"
                 aria-expanded={showAudit}
                 onClick={() => setShowAudit(!showAudit)}
               >
                 {c.runs.length} {c.runs.length === 1 ? "run" : "runs"}
                 {showAudit ? (
-                  <ChevronDown size={13} />
+                  <ChevronDown size={12} />
                 ) : (
-                  <ChevronRight size={13} />
+                  <ChevronRight size={12} />
                 )}
               </button>
-            </div>
-            <div className="snapshot-actions">
-              <span
-                className={latestSnapshot.truncated ? "perm-warn" : "caption"}
-              >
-                {latestSnapshot.coverageNote}
-              </span>
-              <div className="snapshot-left-btns">
-                <button
-                  type="button"
-                  onClick={() =>
-                    openDialog({
-                      kind: "compare",
-                      revision: latestSnapshot.revision,
-                    })
-                  }
-                >
-                  <MessagesSquare size={13} /> Ask another agent
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openDialog({ kind: "refresh" })}
-                >
-                  <RefreshCw size={13} /> Refresh evidence
-                </button>
-              </div>
             </div>
             {showAudit && <AuditSummary c={c} />}
           </div>
@@ -964,67 +963,64 @@ export function Thread({
           (p) => p.runId === run.id,
         );
 
+        const isIsolatedTurn =
+          run.kind === "second_opinion" || run.kind === "handoff";
+        const doneTimestamp = Number.isFinite(
+          Date.parse(run.completedAt || run.startedAt),
+        )
+          ? new Date(run.completedAt || run.startedAt).toLocaleTimeString([], {
+              hour: "numeric",
+              minute: "2-digit",
+            })
+          : "";
+
         return (
           <div
             key={run.id}
             data-run-id={run.id}
             className={"run-block" + (target === run.id ? " dc-selected" : "")}
           >
-            {run.question &&
-              (coding ||
-                run.kind === "followup" ||
-                run.question !== c.question) && (
-                <Question
-                  text={run.question}
-                  run={run}
-                  archived={locked}
-                  onBranch={onBranch}
-                />
-              )}
+            {run.question && !isIsolatedTurn && (
+              <Question
+                text={run.question}
+                run={run}
+                archived={locked}
+                onBranch={onBranch}
+              />
+            )}
 
             <article className="draft" data-state={run.status}>
-              <div className="byline">
-                <img src="./hex.svg" alt="" width={17} height={17} />
-                <b>{runBadgeLabel(run, c.mode)}</b>
-                <span
-                  className="truncate"
-                  title={`${run.runtimeName} · ${run.model}`}
-                >
-                  {run.runtimeName} · {run.model}
-                </span>
-                {!coding && <span className="code">E{run.revision}</span>}
-                <div className="grow" />
-                {run.status === "running" ? (
-                  <button
-                    type="button"
-                    className="stop-pill"
-                    onClick={() => void act(() => onStopRun(run.id))}
-                  >
-                    <Square size={10} fill="currentColor" />
-                    Stop
-                  </button>
-                ) : null}
-              </div>
-              <RunInfo run={run} awaitingApproval={runPermissions.length > 0} />
-
-              {thoughtText && (
-                <ThinkingRow
-                  text={thoughtText}
-                  running={run.status === "running" && !streamedText}
-                />
-              )}
-
-              {toolCalls.length > 0 && (
-                <div className="tool-list" aria-label="Tool executions">
-                  {toolCalls.map((tc) => (
-                    <ToolCallRow
-                      key={tc.id}
-                      tool={tc}
-                      running={run.status === "running"}
-                    />
-                  ))}
+              {(isIsolatedTurn || run.status === "running") && (
+                <div className="byline quiet-byline">
+                  {isIsolatedTurn && (
+                    <>
+                      <b>{runBadgeLabel(run, c.mode)}</b>
+                      <span className="truncate">
+                        {run.runtimeName} · {run.model}
+                      </span>
+                      {!coding && <span className="code">E{run.revision}</span>}
+                    </>
+                  )}
+                  <div className="grow" />
+                  {run.status === "running" && (
+                    <button
+                      type="button"
+                      className="stop-pill"
+                      onClick={() => void act(() => onStopRun(run.id))}
+                    >
+                      <Square size={10} fill="currentColor" />
+                      Stop
+                    </button>
+                  )}
                 </div>
               )}
+
+              <WorkTraceFold
+                run={run}
+                thoughtText={thoughtText}
+                toolCalls={toolCalls}
+                hasAnswer={Boolean(streamedText)}
+              />
 
               {streamedText ? (
                 <FormattedDraft
@@ -1042,13 +1038,12 @@ export function Thread({
                     });
                   }}
                 />
-              ) : run.status === "running" && runPermissions.length === 0 ? (
+              ) : run.status === "running" &&
+                runPermissions.length === 0 &&
+                !thoughtText &&
+                toolCalls.length === 0 ? (
                 <p role="status" className="caption streaming-wait">
-                  {toolCalls.some(
-                    (t) => t.status === "in_progress" || t.status === "pending",
-                  )
-                    ? `Running workspace tools via ${run.runtimeName}…`
-                    : `Waiting for ${run.model}…`}
+                  Thinking…
                 </p>
               ) : null}
 
@@ -1088,14 +1083,10 @@ export function Thread({
                 </div>
               )}
 
-              <div className="dc-actions">
+              <div className="dc-actions dc-turn-foot">
                 {streamedText && (
-                  <CopyText
-                    label={coding ? "Copy response" : "Copy draft"}
-                    text={streamedText}
-                  />
+                  <CopyText label="Copy" text={streamedText} />
                 )}
-                {streamedText && !locked && <QuoteButton text={streamedText} />}
                 {run.status !== "running" && (
                   <button
                     type="button"
@@ -1103,15 +1094,32 @@ export function Thread({
                     title="Start a branch from this turn"
                     onClick={() => onBranch(run.id, false)}
                   >
-                    <GitBranch size={13} /> Branch
+                    <GitBranch size={13} />
                   </button>
                 )}
-              </div>
+                {run.status !== "running" && !locked && (
+                  <button
+                    type="button"
+                    aria-label="Retry turn"
+                    title="Retry this turn"
+                    disabled={active}
+                    onClick={() => void act(() => onRetryRun(run))}
+                  >
+                    <RotateCcw size={12.5} />
+                  </button>
+                )}
+                {run.status !== "running" && doneTimestamp && (
+                  <time
+                    className="dc-turn-time"
+                    dateTime={run.completedAt || run.startedAt}
+                  >
+                    {doneTimestamp}
+                  </time>
+                )}
 
-              {!coding && run.status === "completed" && (
-                <div className="ref-bar split">
-                  <div className="ref">
-                    <FileText size={13} />
+                {!coding && run.status === "completed" && (
+                  <>
+                    <span className="dc-foot-sep">·</span>
                     <button
                       type="button"
                       className="link-inline"
@@ -1123,12 +1131,11 @@ export function Thread({
                         })
                       }
                     >
-                      E{run.revision} ·{" "}
-                      {snap ? `${snap.total} records` : "Snapshot unavailable"}
+                      E{run.revision}
                     </button>
                     {snap && run.verifiedRefs.length > 0 && (
                       <span className="provenance-ok">
-                        <CheckCircle2 size={12} />
+                        <CheckCircle2 size={11.5} />
                         {run.verifiedRefs.length} matched{" "}
                         {run.verifiedRefs.length === 1
                           ? "citation"
@@ -1140,24 +1147,25 @@ export function Thread({
                         className="provenance-warn"
                         title={`Unverified references not in E${run.revision}: ${run.invalidRefs.join(", ")}`}
                       >
-                        <AlertTriangle size={12} />
+                        <AlertTriangle size={11.5} />
                         {run.invalidRefs.length} unverified
                       </span>
                     )}
-                  </div>
-                  <button
-                    type="button"
-                    className="accept-btn"
-                    disabled={!!locked || !snap}
-                    onClick={() =>
-                      openDialog({ kind: "finding", runId: run.id })
-                    }
-                  >
-                    <BookmarkPlus size={13} />
-                    Accept finding
-                  </button>
-                </div>
-              )}
+                    <span className="grow" />
+                    <button
+                      type="button"
+                      className="accept-btn"
+                      disabled={!!locked || !snap}
+                      onClick={() =>
+                        openDialog({ kind: "finding", runId: run.id })
+                      }
+                    >
+                      <BookmarkPlus size={12.5} />
+                      Accept finding
+                    </button>
+                  </>
+                )}
+              </div>
             </article>
           </div>
         );
@@ -1202,7 +1210,7 @@ export function Composer({
   onStopActive,
   onChangeModel,
   onChangePermissionMode,
-  onOpenProfile,
+  onOpenProfile: _onOpenProfile,
   onOpenProvidersSettings,
   onRefreshProviders,
 }: {
@@ -1342,17 +1350,6 @@ export function Composer({
     textareaRef.current?.focus({ preventScroll: true });
     nextCursor.current = cursor;
     change({ ...draft, text: next }, -1, suggest ? cursor : undefined);
-  }
-
-  function startReference() {
-    const el = textareaRef.current;
-    if (!el) return;
-    const offset = el.selectionStart;
-    const prefix = offset && !/[\s(]/.test(text[offset - 1]) ? " @" : "@";
-    // Preserve any selected prose. Add a boundary when inserting mid-line.
-    const suffix = text.slice(offset);
-    const space = suffix && !/^[\s),.;!?]/.test(suffix) ? " " : "";
-    replaceRange(offset, offset, prefix + space, true, offset + prefix.length);
   }
 
   function pick(value: string, via: "click" | "enter" | "tab") {
@@ -1628,9 +1625,7 @@ export function Composer({
               placeholder={
                 queueing
                   ? "Queue a follow-up…"
-                  : c.mode === "Coding"
-                    ? "Ask about this workspace or describe a change…"
-                    : `Ask a follow-up question on E${c.currentRevision}…`
+                  : "Ask anything. @ files, $ skills, / commands"
               }
               maxLength={12000}
               value={text}
@@ -1719,30 +1714,17 @@ export function Composer({
               disabled={reading || sending}
               action={() => fileInputRef.current?.click()}
             />
-            <IconButton
-              label="Prompt library: templates, stash and history"
-              icon={Library}
-              action={() => setLibrary("Templates")}
-            />
-            <IconButton
-              label={preview ? "Edit message" : "Preview message"}
-              active={preview}
-              icon={preview ? Pencil : Eye}
-              disabled={!!menu || (!text && !preview)}
-              action={() => {
-                setPreview(!preview);
-                if (preview) focus();
-              }}
-            />
-            <button
-              type="button"
-              className="runtime"
-              onClick={onOpenProfile}
-              title={`Inspect pinned portable profile · ${c.profile.display.label}`}
-            >
-              <Layers size={14} />
-              <span className="truncate">{c.profile.display.label}</span>
-            </button>
+            {preview && (
+              <IconButton
+                label="Edit message"
+                active
+                icon={Pencil}
+                action={() => {
+                  setPreview(false);
+                  focus();
+                }}
+              />
+            )}
             <span className="grow" />
             {!external && (
               <PermissionPicker
@@ -1835,64 +1817,31 @@ export function Composer({
             </button>
           </div>
         </div>
-        <div className="dc-hints">
-          {!preview && !menu && (
-            <>
-              <button
-                type="button"
-                onClick={startReference}
-                title={`Reference frozen evidence from E${c.currentRevision} · ID only`}
-              >
-                <kbd>@</kbd> Reference
-              </button>
-              {!text && (
-                <button
-                  type="button"
-                  onClick={() => replaceRange(0, 0, "/", true)}
-                >
-                  <kbd>/</kbd> Commands
-                </button>
+        {(menu || preview) && (
+          <div className="dc-hints">
+            <span className="grow" />
+            <span id="dc-compose-help">
+              {menu ? (
+                <>
+                  {choice && (
+                    <>
+                      ↑↓ Choose ·{" "}
+                      {menu.kind === "command"
+                        ? "Tab complete"
+                        : menu.kind === "reference"
+                          ? "Tab insert"
+                          : "Enter browse"}{" "}
+                      ·{" "}
+                    </>
+                  )}
+                  Esc literal
+                </>
+              ) : (
+                "Preview · Edit message to keep typing"
               )}
-              <button type="button" onClick={() => onCommand("skills")}>
-                <kbd>$</kbd> Skills
-              </button>
-              {!text && history.length > 0 && (
-                <button type="button" onClick={() => setLibrary("History")}>
-                  <kbd>↑</kbd> History
-                </button>
-              )}
-            </>
-          )}
-          <span className="grow" />
-          {text.length > 10000 && (
-            <span>{text.length.toLocaleString()} / 12,000</span>
-          )}
-          <span id="dc-compose-help">
-            {menu ? (
-              <>
-                {choice && (
-                  <>
-                    ↑↓ Choose ·{" "}
-                    {menu.kind === "command"
-                      ? "Tab complete"
-                      : menu.kind === "reference"
-                        ? "Tab insert"
-                        : "Enter browse"}{" "}
-                    ·{" "}
-                  </>
-                )}
-                Esc literal
-              </>
-            ) : preview ? (
-              "Preview · Edit message to keep typing"
-            ) : (
-              <>
-                {queueing ? "Enter queues" : "Enter sends"}
-                <span> · Shift Enter for new line</span>
-              </>
-            )}
-          </span>
-        </div>
+            </span>
+          </div>
+        )}
         {library && (
           <PromptLibrary
             initial={library}

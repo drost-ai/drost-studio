@@ -82,6 +82,92 @@
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+:root[data-studio-color="light"] .rail {
+  --nav-hover: rgba(15, 23, 42, 0.05);
+  --nav-current: #ffffff;
+  background: var(--side);
+  border-right-color: var(--line);
+}
+:root[data-studio-color="light"] .rail .mast .brand,
+:root[data-studio-color="light"] .rail .session-top strong,
+:root[data-studio-color="light"] .hero-headline,
+:root[data-studio-color="light"] .hero-headline strong,
+:root[data-studio-color="light"] .thread.drost-chat,
+:root[data-studio-color="light"] .answer.drost-md,
+:root[data-studio-color="light"] .answer.drost-md strong,
+:root[data-studio-color="light"] .answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .rail .rail-modes button {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: var(--line);
+  color: var(--muted);
+}
+:root[data-studio-color="light"] .rail .session[aria-current="page"] {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-studio-color="light"] .rail .rail-foot {
+  border-top-color: var(--line);
+}
+:root[data-studio-color="light"] .drost-chat .question {
+  background: var(--bubble);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .answer.drost-md :not(pre) > code {
+  background: #e9eff3;
+  border-color: var(--line);
+  color: #16232e;
+}
+:root[data-studio-color="light"] .drost-compose .composer,
+:root[data-studio-color="light"] .hero-composer,
+:root[data-studio-color="light"] .hero-scope-card,
+:root[data-studio-color="light"] .hero-discipline-tabs,
+:root[data-studio-color="light"] .hero-popover {
+  background: #ffffff;
+  border-color: var(--edge);
+  box-shadow: 0 10px 24px -16px rgba(15, 23, 42, 0.18);
+}
+:root[data-studio-color="light"] .hero-segmented,
+:root[data-studio-color="light"] .hero-field input,
+:root[data-studio-color="light"] .hero-field select,
+:root[data-studio-color="light"] .hero-notes,
+:root[data-studio-color="light"] .hero-e1-bar,
+:root[data-studio-color="light"] .hero-source-pills button,
+:root[data-studio-color="light"] .hero-range-pills,
+:root[data-studio-color="light"] .hero-folder-cta {
+  background: var(--side);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .hero-segmented button[aria-pressed="true"],
+:root[data-studio-color="light"] .hero-range-pills button[aria-pressed="true"] {
+  background: #ffffff;
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .drost-compose .send:disabled,
+:root[data-studio-color="light"] .hero-send-btn:disabled {
+  background: #dce4e8;
+  color: #6b7c8a;
+}
+:root[data-studio-color="light"] .turn-scrub-tick i {
+  background: rgba(15, 23, 42, 0.28);
+}
+:root[data-studio-color="light"] .turn-scrub-tick.active i {
+  background: var(--ink);
+}
+:root[data-studio-color="light"] .turn-scrub-card {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--edge);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+:root[data-studio-color="light"] .turn-scrub-card strong {
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .turn-scrub-card p {
+  color: var(--muted);
+}
 :root[data-studio-color="light"] .composer:focus-within {
   border-color: var(--accent);
 }

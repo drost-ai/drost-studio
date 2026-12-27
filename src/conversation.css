@@ -5,9 +5,11 @@
 }
 /* Keep the shell's theme, reading width, size and font preferences. */
 .thread.drost-chat {
-  font-size: var(--studio-message-size, 14.5px);
-  line-height: 1.58;
-  letter-spacing: -0.008em;
+  font-size: var(--studio-message-size, 13.5px);
+  line-height: 1.65;
+  letter-spacing: -0.005em;
+  color: #dfe3ea;
+  padding-left: 36px;
 }
 :is(.drost-chat, .drost-compose) :is(.code, code, pre, kbd) {
   letter-spacing: 0;
@@ -18,33 +20,160 @@
 }
 .drost-chat .run-block {
   position: relative;
-  scroll-margin-block: 58px;
-  margin-top: 16px;
+  scroll-margin-block: 56px;
+  margin-top: 20px;
+}
+.drost-chat .run-block:first-of-type {
+  margin-top: 6px;
 }
 .drost-chat .run-block + .run-block {
-  margin-top: 9px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  margin-top: 28px;
+  padding-top: 0;
+  border-top: 0;
 }
 .drost-chat .dc-selected {
   outline: 1px solid var(--accent);
   outline-offset: 7px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .drost-chat .question {
-  max-width: min(87%, 66ch);
-  font-size: inherit;
-  background: color-mix(in srgb, var(--bubble) 70%, var(--paper));
-  border: 1px solid var(--line);
-  border-radius: 10px 10px 3px 10px;
-  padding: 9px 13px;
+  max-width: min(84%, 62ch);
+  font-size: 13.5px;
+  line-height: 1.52;
+  background: #1a1d23;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 16px;
+  padding: 7px 14px;
   margin-bottom: 0;
+  color: #eceef2;
 }
 .drost-chat .draft {
-  padding-top: 9px;
+  padding-top: 10px;
 }
 .drost-chat .draft:first-child {
   padding-top: 0;
+}
+.drost-chat .quiet-byline {
+  margin-bottom: 4px;
+}
+
+/* T3-style 'Worked for 33s >' collapsible work summary */
+.drost-chat .work-fold {
+  margin: 2px 0 10px;
+}
+.drost-chat .work-fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 480;
+  color: #7c8492;
+}
+.drost-chat .work-fold-toggle:hover {
+  color: #cfd4dd;
+  background: rgba(255, 255, 255, 0.04);
+}
+.drost-chat .work-fold.is-working .work-fold-toggle {
+  color: #9ba3b0;
+}
+.drost-chat .work-fold-body[hidden] {
+  display: none !important;
+}
+.drost-chat .work-fold-body {
+  margin-top: 4px;
+  margin-bottom: 8px;
+}
+
+/* Left-gutter vertical prompt navigation scrubber (matching Image 1, 2, & 12) */
+.turn-scrubber {
+  position: fixed;
+  left: calc(var(--rail, 256px) + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 2px;
+}
+.app:not(.rail-open) .turn-scrubber,
+.app.narrow .turn-scrubber {
+  left: 12px;
+}
+@media (max-width: 980px) {
+  .turn-scrubber {
+    display: none;
+  }
+}
+.turn-scrub-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.turn-scrub-tick {
+  width: 24px;
+  height: 14px;
+  padding: 0;
+  justify-content: flex-start;
+  border-radius: 4px;
+  background: transparent !important;
+}
+.turn-scrub-tick i {
+  display: block;
+  width: 10px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  transition: width 0.14s ease, background 0.14s ease;
+}
+.turn-scrub-tick:hover i {
+  width: 15px;
+  background: rgba(255, 255, 255, 0.65);
+}
+.turn-scrub-tick.active i {
+  width: 17px;
+  height: 2px;
+  background: #eceef2;
+}
+.turn-scrub-card {
+  position: absolute;
+  left: 26px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 286px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(22, 25, 31, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+  cursor: pointer;
+  z-index: 30;
+}
+.turn-scrub-card strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f0f2f6;
+}
+.turn-scrub-card p {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.8px;
+  line-height: 1.45;
+  color: #8b929e;
 }
 .drost-chat .byline {
   gap: 5px 8px;
@@ -144,9 +273,9 @@
   font: 11.5px/1.35 var(--sans);
   gap: 5px;
 }
-/* Reserve space for the controls: no text jump, keyboard and touch still work. */
+/* Reserve space for prompt hover actions while keeping bottom turn actions subtly visible like T3. */
 @media (hover: hover) and (pointer: fine) {
-  .drost-chat :is(.dc-prompt, .draft):not(:hover, :focus-within) > .dc-actions {
+  .drost-chat .dc-prompt:not(:hover, :focus-within) > .dc-actions {
     opacity: 0;
   }
   .drost-compose
@@ -154,6 +283,21 @@
     .icon {
     opacity: 0.48;
   }
+}
+.drost-chat .dc-turn-foot {
+  margin-top: 10px;
+  gap: 4px;
+  color: #69707d;
+}
+.drost-chat .dc-turn-foot .copy-text span {
+  display: none;
+}
+.drost-chat .dc-turn-time,
+.drost-chat .dc-foot-sep {
+  font-size: 11.5px;
+  color: #646b77;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .drost-chat
   :is(.dc-actions, .snippet, .tool-detail-label)
@@ -327,12 +471,14 @@
   flex: none;
 }
 
-/* Markdown and inert file/code previews. */
+/* Markdown and inert file/code previews (refined T3-style proportions). */
 .answer.drost-md {
   white-space: normal;
   overflow-wrap: anywhere;
   min-width: 0;
-  line-height: 1.58;
+  font-size: 13.5px;
+  line-height: 1.66;
+  color: #dfe3ea;
 }
 .drost-chat .question .drost-md,
 .drost-compose .dc-preview .drost-md {
@@ -350,53 +496,59 @@
   white-space: pre-wrap;
 }
 .answer.drost-md :is(p, ul, ol, blockquote, .md-table) {
-  margin: 0.6em 0;
+  margin: 0.72em 0;
 }
 .answer.drost-md :is(ul, ol) {
-  padding-left: 1.45em;
+  padding-left: 1.4em;
 }
 .answer.drost-md li + li {
-  margin-top: 3px;
+  margin-top: 5px;
 }
 .answer.drost-md li::marker {
-  color: var(--accent);
+  color: #6e7684;
 }
 .answer.drost-md strong {
   font-weight: 610;
+  color: #f4f6fa;
 }
 .answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
-  font: 610 1.03em/1.42 var(--sans);
+  font: 620 1.05em/1.38 var(--sans);
   letter-spacing: -0.018em;
-  margin: 1.1em 0 0.4em;
+  color: #f4f6fa;
+  margin: 1.35em 0 0.48em;
 }
 .answer.drost-md h1 {
-  font-size: 1.32em;
+  font-size: 1.28em;
 }
 .answer.drost-md h2 {
-  font-size: 1.17em;
+  font-size: 1.18em;
+}
+.answer.drost-md h3 {
+  font-size: 1.08em;
 }
 .answer.drost-md hr {
   border: 0;
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--line);
   margin: 16px 0;
 }
 .answer.drost-md blockquote {
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--edge);
   color: var(--muted);
-  padding: 3px 12px;
-  background: var(--color-accent-soft);
-  border-radius: 0 4px 4px 0;
+  padding: 2px 12px;
+  background: transparent;
+  border-radius: 0;
 }
 .answer.drost-md .md-url {
-  color: var(--muted);
-  font-size: 0.92em;
+  color: var(--accent);
+  font-size: 0.94em;
 }
 .answer.drost-md :not(pre) > code {
-  font: 0.89em/1.5 var(--mono);
-  padding: 1px 4px;
-  background: var(--hover);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  font: 12px/1.45 var(--mono);
+  padding: 1.5px 5.5px;
+  background: #171a20;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  color: #d6dbe4;
   white-space: pre-wrap;
 }
 .answer.drost-md .snippet {
@@ -551,40 +703,44 @@
 
 /* Pinned composer, menus, queue and prompt library. */
 .composer-wrap.drost-compose {
-  padding-block: 6px 8px;
+  padding-block: 6px 14px;
   flex: none;
 }
 .drost-compose .composer {
   position: relative;
-  background: var(--card);
-  border-radius: 11px;
-  border: 1px solid var(--edge);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 6%);
+  background: #14161a;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.78);
   transition:
     border-color 0.14s,
     box-shadow 0.14s;
 }
 .drost-compose .composer:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 53%, var(--edge));
-  box-shadow: 0 0 0 2px var(--color-accent-soft);
+  border-color: rgba(255, 255, 255, 0.19);
+  box-shadow: 0 14px 34px -16px rgba(0, 0, 0, 0.85);
 }
 .drost-compose .composer > textarea {
   /* Reflow with the lane when the dock opens, not just on the next key. */
   field-sizing: content;
-  min-height: 42px;
-  max-height: min(148px, 22dvh);
-  padding: 11px 13px 5px;
-  font-size: var(--studio-message-size, 14px);
+  min-height: 46px;
+  max-height: min(160px, 24dvh);
+  padding: 12px 15px 6px;
+  font-size: 13.5px;
   line-height: 1.55;
-  letter-spacing: -0.006em;
+  letter-spacing: -0.005em;
   caret-color: var(--accent);
   overflow-wrap: anywhere;
 }
+.drost-compose .composer > textarea:focus,
+.drost-compose .composer > textarea:focus-visible {
+  outline: none;
+}
 .drost-compose .tools {
-  min-height: 39px;
-  padding: 1px 7px 7px;
-  gap: 3px;
-  color: var(--muted);
+  min-height: 38px;
+  padding: 2px 10px 8px;
+  gap: 4px;
+  color: #7d8592;
   font-size: 12px;
 }
 .drost-compose .tools > .icon,
@@ -640,17 +796,20 @@
   margin-bottom: 5px;
 }
 .drost-compose .send {
-  border-radius: 7px;
-  width: 29px;
-  height: 29px;
+  border-radius: 999px;
+  width: 28px;
+  height: 28px;
   margin-left: 3px;
+  background: #00c6cd;
+  color: #041214;
 }
 .drost-compose .send svg {
   stroke-width: 2;
 }
 .drost-compose .send:disabled {
-  background: var(--hover);
-  color: var(--quiet);
+  background: #242830;
+  color: #6b7280;
+  opacity: 0.65;
 }
 .drost-compose .send.dc-stop {
   color: var(--Red, #ff9989);
@@ -873,7 +1032,11 @@
   .drost-compose .runtime {
     flex: none;
   }
-  .drost-compose .tools {
+  .drost-compose .composer > textarea:focus,
+.drost-compose .composer > textarea:focus-visible {
+  outline: none;
+}
+.drost-compose .tools {
     gap: 1px;
   }
   .drost-compose .tools .mp-wrap {
@@ -952,7 +1115,11 @@
   .drost-compose .dc-preview {
     max-height: 17dvh;
   }
-  .drost-compose .tools {
+  .drost-compose .composer > textarea:focus,
+.drost-compose .composer > textarea:focus-visible {
+  outline: none;
+}
+.drost-compose .tools {
     padding-bottom: 5px;
     min-height: 35px;
   }
