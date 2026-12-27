@@ -676,15 +676,16 @@ function WorkTraceFold({
     .reverse()
     .find((t) => t.status === "in_progress" || t.status === "pending");
 
-  const label =
-    live && !hasAnswer
-      ? activeTool
-        ? `Working · ${activeTool.title || activeTool.name} (${duration})`
-        : `Thinking · ${duration}`
-      : `Worked for ${duration}`;
+  const label = live
+    ? activeTool
+      ? `Working · ${activeTool.title || activeTool.name} (${duration})`
+      : !hasAnswer
+        ? `Thinking · ${duration}`
+        : `Working · ${duration}`
+    : `Worked for ${duration}`;
 
   return (
-    <div className={`work-fold ${live && !hasAnswer ? "is-working" : ""}`}>
+    <div className={`work-fold ${live ? "is-working" : ""}`}>
       <button
         type="button"
         className="work-fold-toggle"
@@ -696,7 +697,7 @@ function WorkTraceFold({
       </button>
       <div className="work-fold-body" hidden={!expanded}>
         {thoughtText && (
-          <ThinkingRow text={thoughtText} running={live && !hasAnswer} />
+          <ThinkingRow text={thoughtText} running={live} />
         )}
         {toolCalls.length > 0 && (
           <div className="tool-list" aria-label="Tool executions">
@@ -745,6 +746,7 @@ export function Thread({
     c.id,
     pendingPermissions[0]?.runId,
     jump,
+    c.runs.length,
   );
   const coding = c.mode === "Coding";
   const locked = c.archived || c.readOnly;
@@ -1025,21 +1027,43 @@ export function Thread({
               />
 
               {streamedText ? (
-                <FormattedDraft
-                  text={streamedText}
-                  onClickRef={(refId) => {
-                    const revMatch = refId.match(/^E(\d+)#/);
-                    const revNum = revMatch
-                      ? Number(revMatch[1])
-                      : run.revision;
-                    openDialog({
-                      kind: "evidence",
-                      revision: revNum,
-                      highlightRef: refId,
-                      runId: run.id,
-                    });
-                  }}
-                />
+                <>
+                  <FormattedDraft
+                    text={streamedText}
+                    streaming={run.status === "running"}
+                    onClickRef={(refId) => {
+                      const revMatch = refId.match(/^E(\d+)#/);
+                      const revNum = revMatch
+                        ? Number(revMatch[1])
+                        : run.revision;
+                      openDialog({
+                        kind: "evidence",
+                        revision: revNum,
+                        highlightRef: refId,
+                        runId: run.id,
+                      });
+                    }}
+                  />
+                  {run.status === "running" &&
+                    runPermissions.length === 0 &&
+                    toolCalls.some(
+                      (t) =>
+                        t.status === "in_progress" || t.status === "pending",
+                    ) && (
+                      <p role="status" className="caption streaming-tool-tail">
+                        <LoaderCircle size={12} className="spin muted" />
+                        <span>
+                          {[...toolCalls]
+                            .reverse()
+                            .find(
+                              (t) =>
+                                t.status === "in_progress" ||
+                                t.status === "pending",
+                            )?.title || "Working…"}
+                        </span>
+                      </p>
+                    )}
+                </>
               ) : run.status === "running" &&
                 runPermissions.length === 0 &&
                 !thoughtText &&

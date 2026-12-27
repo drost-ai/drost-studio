@@ -534,6 +534,7 @@ export type StudioEvent =
       caseId: string;
       runId: string;
       summary: CaseSummary;
+      run?: CaseRun;
     }
   | { type: "case_updated"; caseId: string; summary: CaseSummary };
 

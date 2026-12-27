@@ -447,12 +447,12 @@
 }
 .hero-composer > textarea {
   width: 100%;
-  min-height: 62px;
-  max-height: 180px;
+  min-height: 76px;
+  max-height: 200px;
   padding: 15px 16px 8px;
   resize: none;
   field-sizing: content;
-  font: 400 14px/1.55 var(--sans);
+  font: 400 14px/1.6 var(--sans);
   color: var(--ink);
   outline: none;
 }

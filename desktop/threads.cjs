@@ -141,7 +141,14 @@ class Threads {
   }
   publish(d, event = "case_updated", runId) {
     const summary = this._writeCaseFile(d);
-    this.emit({ type: event, caseId: d.id, summary, runId });
+    const run = runId ? d.runs?.find((r) => r.id === runId) : undefined;
+    this.emit({
+      type: event,
+      caseId: d.id,
+      summary,
+      runId,
+      ...(run ? { run } : {}),
+    });
     return summary;
   }
   doc(id) {

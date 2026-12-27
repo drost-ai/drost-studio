@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   X,
   Check,
   Copy,
   ChevronDown,
+  Info,
+  Lightbulb,
+  AlertTriangle,
+  OctagonAlert,
+  MessageSquareWarning,
   WrapText,
   type LucideIcon,
 } from "lucide-react";
@@ -288,23 +299,54 @@ export function CopyText({
   );
 }
 
-type DraftProps = { text: string; onClickRef?: (ref: string) => void };
-type FileChipKind = "ts" | "js" | "md" | "agent" | "rs" | "css" | "data" | "file";
+type DraftProps = {
+  text: string;
+  streaming?: boolean;
+  onClickRef?: (ref: string) => void;
+};
+type FileChipKind =
+  | "ts"
+  | "js"
+  | "md"
+  | "agent"
+  | "rs"
+  | "css"
+  | "data"
+  | "file";
 
+const FILE_POS_SUFFIX_RE =
+  /(?::\d+(?::\d+|-\d+)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)$/i;
+const WEB_HOST_TLD_RE =
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|ai|dev|app|co|edu|gov|mil|cloud|gg|me|xyz)$/i;
+const VERSION_LIKE_RE = /^(?:v?\d+(?:\.\d+)+.*|.*\d\.\d[^/\\]*)$/i;
 const FILE_CHIP_RE =
-  /^(?:[\w.@/-]+\/)?([\w.-]+\.(?:tsx|ts|jsx|js|mjs|cjs|md|mdx|json|css|scss|html|rs|toml|ya?ml|py|sh|zsh|go|sql|sqlite|txt|conf|lock)|Dockerfile|Makefile)$/i;
+  /^(?:(?:\.{1,2}|~)?\/|(?:[\w.@-]+\/)+)?([\w.+-]+\.(?:tsx|ts|jsx|js|mjs|cjs|md|mdx|json|css|scss|html|rs|toml|ya?ml|py|sh|zsh|go|sql|sqlite|txt|conf|lock|c|cc|cpp|h|hpp|swift|kt|java)|Dockerfile|Containerfile|Makefile|Justfile|CMakeLists\.txt)$/i;
 
-function classifyFileChip(raw: string): FileChipKind | null {
+function classifyFileChip(raw: string, fromLink = false): FileChipKind | null {
+  const trimmed = raw.trim();
   if (
-    raw.length > 96 ||
-    raw.includes(" ") ||
-    raw.includes("://") ||
-    raw.startsWith("-") ||
-    raw.endsWith("/")
-  )
+    !trimmed ||
+    trimmed.length > 120 ||
+    trimmed.includes(" ") ||
+    trimmed.includes("://") ||
+    trimmed.startsWith("-") ||
+    trimmed.endsWith("/") ||
+    trimmed.toLowerCase().endsWith(".git")
+  ) {
     return null;
-  const m = raw.match(FILE_CHIP_RE);
-  if (!m) return null;
+  }
+  const cleanPath = trimmed
+    .replace(/^file:\/\//i, "")
+    .replace(/[?#].*$/, (s) => (FILE_POS_SUFFIX_RE.test(s) ? "" : s))
+    .replace(FILE_POS_SUFFIX_RE, "");
+  if (!cleanPath || cleanPath.endsWith("/")) return null;
+  if (!cleanPath.includes("/")) {
+    if (WEB_HOST_TLD_RE.test(cleanPath) || VERSION_LIKE_RE.test(cleanPath)) {
+      return null;
+    }
+  }
+  const m = cleanPath.match(FILE_CHIP_RE);
+  if (!m) return fromLink && cleanPath.includes("/") ? "file" : null;
   const base = m[1].toLowerCase();
   if (base === "agents.md" || base === "claude.md") return "agent";
   const ext = base.includes(".") ? base.split(".").pop() || "" : base;
@@ -391,41 +433,152 @@ function FileChipIcon({ kind }: { kind: FileChipKind }) {
   );
 }
 
+function renderCodeToken(code: string, key: string | number): ReactNode {
+  const fileKind = classifyFileChip(code, false);
+  return fileKind ? (
+    <code key={key} className="md-file-chip" data-file-kind={fileKind}>
+      <FileChipIcon kind={fileKind} />
+      {code}
+    </code>
+  ) : (
+    <code key={key}>{code}</code>
+  );
+}
+
+// Tokenize inline backtick code spans first so asterisks, underscores, pipes,
+// or brackets inside `code` never corrupt surrounding **bold** / *italic* / links.
+function tokenizeCodeSpans(
+  raw: string,
+  streaming: boolean,
+): { masked: string; codes: string[] } {
+  const safeInput = raw.replaceAll("\uE000", "\uFFFD");
+  const codes: string[] = [];
+  let masked = "";
+  let i = 0;
+  while (i < safeInput.length) {
+    if (safeInput[i] === "\\" && i + 1 < safeInput.length) {
+      masked += safeInput.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (safeInput[i] === "`") {
+      let ticks = 1;
+      while (safeInput[i + ticks] === "`") ticks++;
+      const delim = "`".repeat(ticks);
+      let searchFrom = i + ticks;
+      let closeAt = -1;
+      while (searchFrom < safeInput.length) {
+        const nl = safeInput.indexOf("\n", searchFrom);
+        const found = safeInput.indexOf(delim, searchFrom);
+        if (found < 0 || (nl >= 0 && found > nl)) break;
+        const beforeOk = safeInput[found - 1] !== "`";
+        const afterOk = safeInput[found + ticks] !== "`";
+        if (beforeOk && afterOk) {
+          closeAt = found;
+          break;
+        }
+        searchFrom = found + 1;
+      }
+      if (closeAt >= 0) {
+        let content = safeInput.slice(i + ticks, closeAt);
+        if (
+          content.length >= 2 &&
+          content.startsWith(" ") &&
+          content.endsWith(" ") &&
+          content.trim().length > 0
+        ) {
+          content = content.slice(1, -1);
+        }
+        const id = codes.push(content) - 1;
+        masked += `\uE000${id}\uE001`;
+        i = closeAt + ticks;
+        continue;
+      }
+      // During live streaming, stabilize an unclosed trailing code span on the last line
+      if (
+        streaming &&
+        !safeInput.slice(i + ticks).includes("\n") &&
+        safeInput.slice(i + ticks).trim().length > 0
+      ) {
+        const id = codes.push(safeInput.slice(i + ticks)) - 1;
+        masked += `\uE000${id}\uE001`;
+        break;
+      }
+      masked += delim;
+      i += ticks;
+      continue;
+    }
+    masked += safeInput[i];
+    i++;
+  }
+  return { masked, codes };
+}
+
+function restorePlainSegments(
+  segment: string,
+  codes: string[],
+  keyPrefix: string,
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /\uE000(\d+)\uE001|\\([\\`*{}\[\]()#+\-.!_~|>])/g;
+  let last = 0;
+  for (const m of segment.matchAll(re)) {
+    const idx = m.index ?? 0;
+    if (idx > last) out.push(segment.slice(last, idx));
+    if (m[1] !== undefined) {
+      const codeIdx = Number(m[1]);
+      out.push(renderCodeToken(codes[codeIdx] ?? "", `${keyPrefix}-c${idx}`));
+    } else if (m[2] !== undefined) {
+      out.push(m[2]);
+    }
+    last = idx + m[0].length;
+  }
+  if (last < segment.length) out.push(segment.slice(last));
+  return out;
+}
+
 // Only emit React text and known elements. Links/images stay inert: no navigation,
 // file URLs, remote requests, HTML, or styles controlled by model output.
-function inline(
-  text: string,
+function parseInlineMasked(
+  masked: string,
+  codes: string[],
   onClickRef: DraftProps["onClickRef"],
   depth = 0,
+  keyPrefix = "i",
 ): ReactNode {
-  if (depth > 3) return text;
+  if (depth > 4) return restorePlainSegments(masked, codes, keyPrefix);
   const nodes: ReactNode[] = [];
   const token =
-    /`([^`\n]+)`|\[(E\d+#(?:file-\d+|\d{1,4}))\]|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)|!?\[([^\[\]\n]{1,256})\]\((https?:\/\/[^\s()]+)\)/g;
+    /\[(E\d+#(?:file-\d+|\d{1,4}))\]|!?\[([^\[\]\n]{1,256})\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)|\*\*([^\n]+?)\*\*|(?<!\w)__([^\n]+?)__(?!\w)|~~([^~\n]+?)~~|(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)|(?<!\w)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/g;
   let end = 0;
-  for (const match of text.matchAll(token)) {
-    const [raw, code, ref, bold, strong, strike, em, italics, label, url] =
-      match;
-    const key = match.index;
-    if (key > end) nodes.push(text.slice(end, key));
-    if (code) {
-      const fileKind = classifyFileChip(code);
+  for (const match of masked.matchAll(token)) {
+    const [
+      raw,
+      ref,
+      linkLabel,
+      linkTarget,
+      bold,
+      strong,
+      strike,
+      em,
+      italics,
+    ] = match;
+    const key = match.index ?? 0;
+    if (key > end) {
       nodes.push(
-        fileKind ? (
-          <code key={key} className="md-file-chip" data-file-kind={fileKind}>
-            <FileChipIcon kind={fileKind} />
-            {code}
-          </code>
-        ) : (
-          <code key={key}>{code}</code>
+        ...restorePlainSegments(
+          masked.slice(end, key),
+          codes,
+          `${keyPrefix}-t${end}`,
         ),
       );
     }
-    else if (ref)
+    const k = `${keyPrefix}-${key}`;
+    if (ref) {
       nodes.push(
         onClickRef ? (
           <button
-            key={key}
+            key={k}
             type="button"
             className="cite-pill"
             onClick={() => onClickRef(ref)}
@@ -437,35 +590,88 @@ function inline(
           raw
         ),
       );
-    else if (url)
-      nodes.push(
-        <span key={key}>
-          {label} <bdi className="md-url">({url})</bdi>
-        </span>,
-      );
-    else {
+    } else if (linkLabel !== undefined && linkTarget !== undefined) {
+      const cleanLabel = linkLabel.replace(/\uE000(\d+)\uE001/g, (_, n) => {
+        return codes[Number(n)] ?? "";
+      });
+      if (/^https?:\/\//i.test(linkTarget)) {
+        nodes.push(
+          <span key={k}>
+            {parseInlineMasked(linkLabel, codes, onClickRef, depth + 1, k)}{" "}
+            <bdi className="md-url">({linkTarget})</bdi>
+          </span>,
+        );
+      } else if (/^[a-z][a-z0-9+.-]*:/i.test(linkTarget) && !/^file:\/\//i.test(linkTarget)) {
+        // Keep unknown/unsafe URI schemes strictly inert text
+        nodes.push(...restorePlainSegments(raw, codes, k));
+      } else {
+        const fileKind =
+          classifyFileChip(linkTarget, true) ||
+          classifyFileChip(cleanLabel, true);
+        if (fileKind) {
+          nodes.push(
+            <span key={k} className="md-file-chip" data-file-kind={fileKind}>
+              <FileChipIcon kind={fileKind} />
+              {cleanLabel}
+            </span>,
+          );
+        } else {
+          nodes.push(<code key={k}>{cleanLabel}</code>);
+        }
+      }
+    } else {
       const Tag = bold || strong ? "strong" : strike ? "del" : "em";
+      const inner = bold || strong || strike || em || italics || "";
       nodes.push(
-        <Tag key={key}>
-          {inline(
-            bold || strong || strike || em || italics,
-            onClickRef,
-            depth + 1,
-          )}
+        <Tag key={k}>
+          {parseInlineMasked(inner, codes, onClickRef, depth + 1, k)}
         </Tag>,
       );
     }
     end = key + raw.length;
   }
-  if (!end) return text;
-  if (end < text.length) nodes.push(text.slice(end));
-  return nodes;
+  if (end < masked.length) {
+    nodes.push(
+      ...restorePlainSegments(
+        masked.slice(end),
+        codes,
+        `${keyPrefix}-e${end}`,
+      ),
+    );
+  }
+  return nodes.length === 1 ? nodes[0] : nodes;
+}
+
+function inline(
+  text: string,
+  onClickRef: DraftProps["onClickRef"],
+  streaming = false,
+): ReactNode {
+  if (!text) return text;
+  let normalized = text;
+  if (streaming) {
+    // Stabilize an unclosed trailing **bold phrase on the final streaming line
+    const lastLineStart = normalized.lastIndexOf("\n") + 1;
+    const tailLine = normalized.slice(lastLineStart);
+    const doubleStars = (tailLine.match(/\*\*/g) || []).length;
+    if (doubleStars % 2 === 1 && !tailLine.endsWith("**")) {
+      normalized += "**";
+    }
+  }
+  const { masked, codes } = tokenizeCodeSpans(normalized, streaming);
+  return parseInlineMasked(masked, codes, onClickRef, 0, "m");
 }
 
 function langChipKind(lang: string): FileChipKind | null {
   const l = lang.trim().toLowerCase().split(/\s+/)[0] || "";
   if (l === "ts" || l === "tsx" || l === "typescript") return "ts";
-  if (l === "js" || l === "jsx" || l === "mjs" || l === "cjs" || l === "javascript")
+  if (
+    l === "js" ||
+    l === "jsx" ||
+    l === "mjs" ||
+    l === "cjs" ||
+    l === "javascript"
+  )
     return "js";
   if (l === "md" || l === "mdx" || l === "markdown") return "md";
   if (l === "rs" || l === "rust" || l === "toml") return "rs";
@@ -476,13 +682,21 @@ function langChipKind(lang: string): FileChipKind | null {
 
 function Snippet({ lang, code }: { lang: string; code: string }) {
   const [wrap, setWrap] = useState(true);
-  const chipKind = langChipKind(lang);
+  const cleanLang =
+    lang
+      .trim()
+      .split(/\s+/)[0]
+      ?.replace(/^language-/, "") || "";
+  const chipKind = langChipKind(cleanLang) || classifyFileChip(cleanLang, false);
   return (
     <div className="snippet">
       <div className="split">
-        <span className="snippet-lang truncate" data-file-kind={chipKind || undefined}>
+        <span
+          className="snippet-lang truncate"
+          data-file-kind={chipKind || undefined}
+        >
           {chipKind && <FileChipIcon kind={chipKind} />}
-          <span>{lang || "text"}</span>
+          <span>{cleanLang || "text"}</span>
         </span>
         <span className="grow" />
         <button
@@ -504,42 +718,161 @@ function Snippet({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const heading = /^ {0,3}(#{1,6})\s+(.+)$/;
-const bullet = /^(\s*)(?:[-+*]|(\d{1,9})[.)])\s+(.+)$/;
-const quote = /^ {0,3}> ?/;
-const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
-const cells = (row: string) =>
-  row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((v) => v.trim());
-function isTable(lines: string[], i: number) {
+const fenceRe = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const headingRe = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+\s*)?$/;
+const listItemRe = /^(\s*)([-+*]|(\d{1,9})[.)])\s+(.*)$/;
+const quoteRe = /^ {0,3}> ?(.*)$/;
+const ruleRe = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})\s*$/;
+const alertHeadRe = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i;
+
+const ALERT_META: Record<
+  string,
+  { label: string; Icon: LucideIcon }
+> = {
+  note: { label: "Note", Icon: Info },
+  tip: { label: "Tip", Icon: Lightbulb },
+  important: { label: "Important", Icon: MessageSquareWarning },
+  warning: { label: "Warning", Icon: AlertTriangle },
+  caution: { label: "Caution", Icon: OctagonAlert },
+};
+
+function leadingColumns(line: string): number {
+  let cols = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === " ") cols += 1;
+    else if (line[i] === "\t") cols += 4 - (cols % 4);
+    else break;
+  }
+  return cols;
+}
+
+function stripIndentColumns(line: string, targetCols: number): string {
+  let cols = 0;
+  let i = 0;
+  while (i < line.length && cols < targetCols) {
+    if (line[i] === " ") {
+      cols += 1;
+      i++;
+    } else if (line[i] === "\t") {
+      cols += 4 - (cols % 4);
+      i++;
+    } else {
+      break;
+    }
+  }
+  return line.slice(i);
+}
+
+// Split GFM table cells while respecting escaped `\|` and inline `` `a | b` `` spans.
+function splitTableCells(row: string): string[] {
+  const trimmed = row.trim().replace(/^\||\|$/g, "");
+  const out: string[] = [];
+  let cur = "";
+  let ticks = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "\\" && i + 1 < trimmed.length) {
+      if (trimmed[i + 1] === "|") {
+        cur += "|";
+      } else {
+        cur += ch + trimmed[i + 1];
+      }
+      i++;
+      continue;
+    }
+    if (ch === "`") {
+      let run = 1;
+      while (trimmed[i + run] === "`") run++;
+      if (ticks === 0) ticks = run;
+      else if (ticks === run) ticks = 0;
+      cur += "`".repeat(run);
+      i += run - 1;
+      continue;
+    }
+    if (ch === "|" && ticks === 0) {
+      out.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+type TableAlign = "left" | "center" | "right" | undefined;
+
+function parseTableAlignments(delimRow: string): TableAlign[] | null {
+  if (!delimRow.includes("|")) return null;
+  const cols = splitTableCells(delimRow);
+  if (!cols.length || !cols.every((v) => /^:?-{3,}:?$/.test(v))) return null;
+  return cols.map((v) => {
+    const left = v.startsWith(":");
+    const right = v.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    if (left) return "left";
+    return undefined;
+  });
+}
+
+function isTableAt(lines: string[], i: number): boolean {
   return (
-    lines[i].includes("|") &&
-    lines[i + 1]?.includes("|") &&
-    cells(lines[i + 1]).every((v) => /^:?-{3,}:?$/.test(v))
+    Boolean(lines[i]?.includes("|")) &&
+    lines[i + 1] !== undefined &&
+    parseTableAlignments(lines[i + 1]) !== null
   );
 }
 
-export function FormattedDraft({ text, onClickRef }: DraftProps) {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+function startsStandaloneBlock(lines: string[], i: number): boolean {
+  const line = lines[i];
+  if (!line || !line.trim()) return false;
+  return (
+    fenceRe.test(line) ||
+    headingRe.test(line) ||
+    ruleRe.test(line) ||
+    quoteRe.test(line) ||
+    isTableAt(lines, i)
+  );
+}
+
+function parseBlocks(
+  lines: string[],
+  onClickRef: DraftProps["onClickRef"],
+  streaming: boolean,
+  depth = 0,
+): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const format = (line: string) => inline(line, onClickRef);
-  for (let i = 0; i < lines.length;) {
+  const format = (str: string, isTail: boolean) =>
+    inline(str, onClickRef, streaming && isTail);
+
+  for (let i = 0; i < lines.length; ) {
     const key = i;
-    const line = lines[i++];
-    if (!line.trim()) continue;
-    const marker = line.match(fence);
-    const title = line.match(heading);
-    const first = line.match(bullet);
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    const marker = line.match(fenceRe);
+    const title = line.match(headingRe);
+    const firstItem = line.match(listItemRe);
+
     if (marker) {
+      i++;
       const start = i;
-      // An incomplete fence is code too, including while a run is streaming.
+      const fenceChar = marker[1][0];
+      const fenceLen = marker[1].length;
       while (i < lines.length) {
-        const close = lines[i].match(fence);
-        if (close && close[1].startsWith(marker[1]) && !close[2].trim()) break;
+        const close = lines[i].match(fenceRe);
+        if (
+          close &&
+          close[1][0] === fenceChar &&
+          close[1].length >= fenceLen &&
+          !close[2].trim()
+        ) {
+          break;
+        }
         i++;
       }
       nodes.push(
@@ -549,76 +882,275 @@ export function FormattedDraft({ text, onClickRef }: DraftProps) {
           code={lines.slice(start, i).join("\n")}
         />,
       );
-      i++;
+      if (i < lines.length) i++;
     } else if (title) {
+      i++;
       const Tag = `h${title[1].length}` as
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-      nodes.push(<Tag key={key}>{format(title[2])}</Tag>);
-    } else if (rule.test(line)) {
+        | "h1"
+        | "h2"
+        | "h3"
+        | "h4"
+        | "h5"
+        | "h6";
+      nodes.push(
+        <Tag key={key}>{format(title[2], i >= lines.length)}</Tag>,
+      );
+    } else if (ruleRe.test(line)) {
+      i++;
       nodes.push(<hr key={key} />);
-    } else if (quote.test(line)) {
-      while (i < lines.length && quote.test(lines[i])) i++;
-      nodes.push(
-        <blockquote key={key}>
-          {format(
-            lines
-              .slice(key, i)
-              .map((l) => l.replace(quote, ""))
-              .join("\n"),
-          )}
-        </blockquote>,
-      );
-    } else if (first) {
-      const List = first[2] ? "ol" : "ul";
-      const items: ReactNode[] = [];
-      let item: RegExpMatchArray | null = first;
-      while (item && !!item[2] === !!first[2]) {
-        const task = item[3].match(/^\[([ xX])\] (.*)/);
-        items.push(
-          <li
-            key={i}
-            style={{
-              marginInlineStart: `${Math.min(item[1].length, 8) * 0.5}em`,
-            }}
-          >
-            {task ? (
-              <>
-                {task[1] === " " ? "☐ " : "☑ "}
-                {format(task[2])}
-              </>
-            ) : (
-              format(item[3])
-            )}
-          </li>,
-        );
-        item = lines[i]?.match(bullet);
-        if (item && !!item[2] === !!first[2]) i++;
+    } else if (quoteRe.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && quoteRe.test(lines[i])) {
+        quoteLines.push(lines[i].replace(quoteRe, "$1"));
+        i++;
       }
+      const alertMatch = quoteLines[0]?.match(alertHeadRe);
+      if (alertMatch && depth < 6) {
+        const kind = alertMatch[1].toLowerCase();
+        const meta = ALERT_META[kind];
+        const restFirst = alertMatch[2]?.trim() || "";
+        const bodyLines = restFirst
+          ? [restFirst, ...quoteLines.slice(1)]
+          : quoteLines.slice(1);
+        const AlertIcon = meta?.Icon || Info;
+        nodes.push(
+          <blockquote
+            key={key}
+            className="md-alert"
+            data-alert={kind}
+          >
+            <div className="md-alert-title">
+              <AlertIcon size={14} aria-hidden="true" />
+              <span>{meta?.label || alertMatch[1]}</span>
+            </div>
+            {bodyLines.some((l) => l.trim())
+              ? parseBlocks(
+                  bodyLines,
+                  onClickRef,
+                  streaming && i >= lines.length,
+                  depth + 1,
+                )
+              : null}
+          </blockquote>,
+        );
+      } else if (depth < 6) {
+        nodes.push(
+          <blockquote key={key}>
+            {parseBlocks(
+              quoteLines,
+              onClickRef,
+              streaming && i >= lines.length,
+              depth + 1,
+            )}
+          </blockquote>,
+        );
+      } else {
+        nodes.push(
+          <blockquote key={key}>
+            {format(quoteLines.join("\n"), i >= lines.length)}
+          </blockquote>,
+        );
+      }
+    } else if (firstItem) {
+      const baseIndent = leadingColumns(firstItem[1]);
+      const isOrdered = Boolean(firstItem[3]);
+      const startNum = isOrdered ? Number(firstItem[3]) || 1 : 1;
+      const parsedItems: {
+        key: number;
+        num?: number;
+        lines: string[];
+        loose: boolean;
+      }[] = [];
+
+      while (i < lines.length) {
+        const cur = lines[i];
+        const m = cur.match(listItemRe);
+        if (!m) break;
+        const itemIndent = leadingColumns(m[1]);
+        const itemOrdered = Boolean(m[3]);
+        if (itemIndent > baseIndent + 1 || itemOrdered !== isOrdered) break;
+
+        const itemKey = i;
+        const itemNum = itemOrdered ? Number(m[3]) : undefined;
+        const contentCol = leadingColumns(m[1]) + m[2].length + 1;
+        const itemLines: string[] = [m[4]];
+        let itemHasBlankBetweenBlocks = false;
+        let pendingBlanks = 0;
+        i++;
+
+        while (i < lines.length) {
+          const nextLine = lines[i];
+          if (!nextLine.trim()) {
+            pendingBlanks++;
+            i++;
+            continue;
+          }
+          const nextCols = leadingColumns(nextLine);
+          // Continuation block or nested sublist indented under this list item
+          if (nextCols >= Math.max(baseIndent + 2, contentCol - 1)) {
+            if (pendingBlanks > 0) {
+              itemLines.push("");
+              itemHasBlankBetweenBlocks = true;
+              pendingBlanks = 0;
+            }
+            itemLines.push(
+              stripIndentColumns(
+                nextLine,
+                Math.min(nextCols, contentCol),
+              ),
+            );
+            i++;
+            continue;
+          }
+          // Unindented lazy continuation line (only when no blank line intervened and not a new block/item)
+          if (
+            pendingBlanks === 0 &&
+            nextCols >= baseIndent &&
+            !listItemRe.test(nextLine) &&
+            !startsStandaloneBlock(lines, i)
+          ) {
+            itemLines.push(nextLine.trimStart());
+            i++;
+            continue;
+          }
+          break;
+        }
+
+        // If blank lines intervened before the next line, check whether the list continues loosely
+        let listContinuesAfterBlank = false;
+        if (pendingBlanks > 0 && i < lines.length) {
+          const peek = lines[i].match(listItemRe);
+          if (
+            peek &&
+            leadingColumns(peek[1]) <= baseIndent + 1 &&
+            Boolean(peek[3]) === isOrdered
+          ) {
+            listContinuesAfterBlank = true;
+          }
+        }
+
+        parsedItems.push({
+          key: itemKey,
+          num: itemNum,
+          lines: itemLines,
+          loose: itemHasBlankBetweenBlocks,
+        });
+
+        if (pendingBlanks > 0 && !listContinuesAfterBlank) {
+          break;
+        }
+      }
+
+      let maxNumber = startNum;
+      let runningNum = startNum;
+      for (const it of parsedItems) {
+        if (it.num !== undefined && Number.isFinite(it.num)) runningNum = it.num;
+        maxNumber = Math.max(maxNumber, runningNum);
+        runningNum++;
+      }
+      const digits = String(maxNumber).length;
+      const listStyle =
+        isOrdered && digits >= 2
+          ? ({ "--list-gutter": `${digits + 2}ch` } as CSSProperties)
+          : undefined;
+
+      const ListTag = isOrdered ? "ol" : "ul";
       nodes.push(
-        <List key={key} start={first[2] ? Number(first[2]) : undefined}>
-          {items}
-        </List>,
+        <ListTag
+          key={key}
+          start={isOrdered && startNum !== 1 ? startNum : undefined}
+          style={listStyle}
+        >
+          {parsedItems.map((it, idx) => {
+            const isLastItem = idx === parsedItems.length - 1 && i >= lines.length;
+            const taskMatch = !isOrdered
+              ? it.lines[0]?.match(/^\[([ xX])\]\s+(.*)$/)
+              : null;
+            const effectiveLines = taskMatch
+              ? [taskMatch[2], ...it.lines.slice(1)]
+              : it.lines;
+            const hasNestedBlocks =
+              depth < 6 &&
+              (it.loose ||
+                effectiveLines.slice(1).some(
+                  (l, subIdx) =>
+                    listItemRe.test(l) ||
+                    startsStandaloneBlock(effectiveLines, subIdx + 1),
+                ));
+
+            return (
+              <li
+                key={it.key}
+                className={taskMatch ? "task-list-item" : undefined}
+              >
+                {taskMatch && (
+                  <input
+                    type="checkbox"
+                    checked={taskMatch[1].toLowerCase() === "x"}
+                    readOnly
+                    tabIndex={-1}
+                    aria-label={
+                      taskMatch[1].toLowerCase() === "x"
+                        ? "Completed task"
+                        : "Incomplete task"
+                    }
+                  />
+                )}
+                {hasNestedBlocks
+                  ? parseBlocks(
+                      effectiveLines,
+                      onClickRef,
+                      streaming && isLastItem,
+                      depth + 1,
+                    )
+                  : format(effectiveLines.join("\n"), isLastItem)}
+              </li>
+            );
+          })}
+        </ListTag>,
       );
-    } else if (isTable(lines, key)) {
-      i++; // delimiter row
-      const rows = [];
-      while (i < lines.length && lines[i].includes("|"))
-        rows.push(cells(lines[i++]));
+    } else if (isTableAt(lines, key)) {
+      const headers = splitTableCells(line);
+      const alignments = parseTableAlignments(lines[key + 1]) || [];
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitTableCells(lines[i++]));
+      }
       nodes.push(
         <div className="md-table" key={key}>
           <table>
             <thead>
               <tr>
-                {cells(line).map((v, j) => (
-                  <th key={j}>{format(v)}</th>
+                {headers.map((v, j) => (
+                  <th
+                    key={j}
+                    style={
+                      alignments[j] ? { textAlign: alignments[j] } : undefined
+                    }
+                  >
+                    {format(v, false)}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((row, j) => (
                 <tr key={j}>
-                  {row.map((v, k) => (
-                    <td key={k}>{format(v)}</td>
+                  {headers.map((_, k) => (
+                    <td
+                      key={k}
+                      style={
+                        alignments[k] ? { textAlign: alignments[k] } : undefined
+                      }
+                    >
+                      {format(
+                        row[k] ?? "",
+                        i >= lines.length &&
+                          j === rows.length - 1 &&
+                          k === headers.length - 1,
+                      )}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -627,19 +1159,34 @@ export function FormattedDraft({ text, onClickRef }: DraftProps) {
         </div>,
       );
     } else {
+      i++;
       while (
         i < lines.length &&
         lines[i].trim() &&
-        !fence.test(lines[i]) &&
-        !heading.test(lines[i]) &&
-        !quote.test(lines[i]) &&
-        !rule.test(lines[i]) &&
-        !bullet.test(lines[i]) &&
-        !isTable(lines, i)
-      )
+        !startsStandaloneBlock(lines, i) &&
+        !listItemRe.test(lines[i])
+      ) {
         i++;
-      nodes.push(<p key={key}>{format(lines.slice(key, i).join("\n"))}</p>);
+      }
+      nodes.push(
+        <p key={key}>
+          {format(lines.slice(key, i).join("\n"), i >= lines.length)}
+        </p>,
+      );
     }
   }
-  return <div className="answer drost-md">{nodes}</div>;
+  return nodes;
+}
+
+export function FormattedDraft({
+  text,
+  streaming = false,
+  onClickRef,
+}: DraftProps) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  return (
+    <div className="answer drost-md">
+      {parseBlocks(lines, onClickRef, streaming, 0)}
+    </div>
+  );
 }

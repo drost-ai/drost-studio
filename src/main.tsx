@@ -74,8 +74,8 @@ const message = (err: unknown) =>
   describeError(err) || "The operation could not be completed.";
 
 const mac = new URLSearchParams(location.search).get("chrome") === "mac";
-const RAIL_MIN = 310;
-const RAIL_DEFAULT = 316;
+const RAIL_MIN = mac ? 270 : 240;
+const RAIL_DEFAULT = mac ? 272 : 256;
 const RAIL_MAX = 440;
 const RAIL_COLLAPSE_THRESHOLD = 140;
 const clamp = (n: number) => Math.max(RAIL_MIN, Math.min(n, RAIL_MAX));
@@ -111,10 +111,10 @@ function App() {
   const [filter, setFilter] = useState<Filter>(ALL_FILTER);
 
   const [railWidth, setRailWidth] = useState(() =>
-    clamp(Number(localStorage.getItem("drost.railWidth.v2")) || RAIL_DEFAULT),
+    clamp(Number(localStorage.getItem("drost.railWidth.v3")) || RAIL_DEFAULT),
   );
   useEffect(() => {
-    localStorage.setItem("drost.railWidth.v2", String(railWidth));
+    localStorage.setItem("drost.railWidth.v3", String(railWidth));
   }, [railWidth]);
   useEffect(applyPreferences, []);
   const [surface, show] = useState<Surface>(null);
@@ -250,9 +250,54 @@ function App() {
     }
   };
 
-  const applyDoc = useCallback((d: CaseDetail) => {
-    setActiveCase((prev) => (prev?.id === d.id ? d : prev));
+  const seedLiveBuffers = useCallback((d: CaseDetail) => {
+    const running = d.runs.filter((r) => r.status === "running");
+    if (!running.length) return;
+    setLiveChunks((prev) => {
+      let next: Record<string, string> | null = null;
+      for (const r of running) {
+        if (r.answer && (!prev[r.id] || prev[r.id].length < r.answer.length)) {
+          next ??= { ...prev };
+          next[r.id] = r.answer;
+        }
+      }
+      return next || prev;
+    });
+    setLiveThoughts((prev) => {
+      let next: Record<string, string> | null = null;
+      for (const r of running) {
+        if (
+          r.thinking &&
+          (!prev[r.id] || prev[r.id].length < r.thinking.length)
+        ) {
+          next ??= { ...prev };
+          next[r.id] = r.thinking;
+        }
+      }
+      return next || prev;
+    });
+    setLiveTools((prev) => {
+      let next: Record<string, ToolCallRecord[]> | null = null;
+      for (const r of running) {
+        if (
+          r.toolCalls?.length &&
+          (!prev[r.id] || prev[r.id].length < r.toolCalls.length)
+        ) {
+          next ??= { ...prev };
+          next[r.id] = r.toolCalls;
+        }
+      }
+      return next || prev;
+    });
   }, []);
+
+  const applyDoc = useCallback(
+    (d: CaseDetail) => {
+      seedLiveBuffers(d);
+      setActiveCase((prev) => (prev?.id === d.id ? d : prev));
+    },
+    [seedLiveBuffers],
+  );
   const reloadCurrent = useCallback(
     async (id: string) => {
       if (activeCaseIdRef.current !== id) return;
@@ -277,6 +322,7 @@ function App() {
       .then((data) => {
         setBoot(data);
         if (data.activeCase) {
+          seedLiveBuffers(data.activeCase);
           setActiveCase(data.activeCase);
           remember(data.activeCase.id);
           if (data.activeCase.unread)
@@ -312,7 +358,73 @@ function App() {
   }, []);
 
   useEffect(() => {
-    return studio.watch((event) => {
+    const pendingChunks: Record<string, string> = {};
+    const pendingThoughts: Record<string, string> = {};
+    const pendingTools: Record<string, Map<string, ToolCallRecord>> = {};
+    let frameId = 0;
+
+    const flushStream = () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      const chunkIds = Object.keys(pendingChunks);
+      if (chunkIds.length) {
+        const snap = { ...pendingChunks };
+        for (const k of chunkIds) delete pendingChunks[k];
+        setLiveChunks((prev) => {
+          const next = { ...prev };
+          for (const [runId, delta] of Object.entries(snap)) {
+            next[runId] = (next[runId] || "") + delta;
+          }
+          return next;
+        });
+      }
+      const thoughtIds = Object.keys(pendingThoughts);
+      if (thoughtIds.length) {
+        const snap = { ...pendingThoughts };
+        for (const k of thoughtIds) delete pendingThoughts[k];
+        setLiveThoughts((prev) => {
+          const next = { ...prev };
+          for (const [runId, delta] of Object.entries(snap)) {
+            next[runId] = (next[runId] || "") + delta;
+          }
+          return next;
+        });
+      }
+      const toolRunIds = Object.keys(pendingTools);
+      if (toolRunIds.length) {
+        const snap: Record<string, ToolCallRecord[]> = {};
+        for (const k of toolRunIds) {
+          snap[k] = [...pendingTools[k].values()];
+          delete pendingTools[k];
+        }
+        setLiveTools((prev) => {
+          const next = { ...prev };
+          for (const [runId, updates] of Object.entries(snap)) {
+            let list = [...(next[runId] || [])];
+            for (const tc of updates) {
+              const idx = list.findIndex((t) => t.id === tc.id);
+              if (idx >= 0) list[idx] = tc;
+              else list.push(tc);
+            }
+            next[runId] = list;
+          }
+          return next;
+        });
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (!frameId) {
+        frameId = requestAnimationFrame(() => {
+          frameId = 0;
+          flushStream();
+        });
+      }
+    };
+
+    const unwatch = studio.watch((event) => {
       if (event.type === "draft_changed") {
         setBoot((prev) =>
           prev
@@ -348,31 +460,28 @@ function App() {
           void studio.markRead(event.caseId).catch(fail);
       }
       if (event.type === "run_chunk") {
-        setLiveChunks((prev) => ({
-          ...prev,
-          [event.runId]: (prev[event.runId] || "") + event.delta,
-        }));
+        pendingChunks[event.runId] =
+          (pendingChunks[event.runId] || "") + event.delta;
+        scheduleFlush();
       } else if (event.type === "run_thought") {
-        setLiveThoughts((prev) => ({
-          ...prev,
-          [event.runId]: (prev[event.runId] || "") + event.delta,
-        }));
+        pendingThoughts[event.runId] =
+          (pendingThoughts[event.runId] || "") + event.delta;
+        scheduleFlush();
       } else if (event.type === "run_plan") {
         setLivePlans((prev) => ({
           ...prev,
           [event.caseId]: { ...prev[event.caseId], [event.runId]: event.plan },
         }));
       } else if (event.type === "run_tool_call") {
-        setLiveTools((prev) => {
-          const cur = prev[event.runId] || [];
-          const idx = cur.findIndex((t) => t.id === event.toolCall.id);
-          const next =
-            idx >= 0
-              ? cur.map((t, i) => (i === idx ? event.toolCall : t))
-              : [...cur, event.toolCall];
-          return { ...prev, [event.runId]: next };
-        });
+        let map = pendingTools[event.runId];
+        if (!map) {
+          map = new Map();
+          pendingTools[event.runId] = map;
+        }
+        map.set(event.toolCall.id, event.toolCall);
+        scheduleFlush();
       } else if (event.type === "permission_request") {
+        flushStream();
         setPendingPermissions((prev) => {
           const list = (prev[event.caseId] || []).filter(
             (p) => p.requestId !== event.request.requestId,
@@ -380,6 +489,7 @@ function App() {
           return { ...prev, [event.caseId]: [...list, event.request] };
         });
       } else if (event.type === "permission_resolved") {
+        flushStream();
         setPendingPermissions((prev) => ({
           ...prev,
           [event.caseId]: (prev[event.caseId] || []).filter(
@@ -390,6 +500,17 @@ function App() {
         event.type === "case_updated" ||
         event.type === "run_finished"
       ) {
+        let tailChunk = "";
+        let tailThought = "";
+        if (event.type === "run_finished") {
+          tailChunk = pendingChunks[event.runId] || "";
+          tailThought = pendingThoughts[event.runId] || "";
+          delete pendingChunks[event.runId];
+          delete pendingThoughts[event.runId];
+          delete pendingTools[event.runId];
+        }
+        flushStream();
+
         setBoot((prev) => {
           if (!prev) return prev;
           const idx = prev.cases.findIndex((c) => c.id === event.summary.id);
@@ -407,12 +528,33 @@ function App() {
           return { ...prev, cases: nextCases };
         });
         if (event.type === "run_finished") {
+          setActiveCase((prev) => {
+            if (!prev || prev.id !== event.caseId) return prev;
+            const settled = event.run;
+            return {
+              ...prev,
+              runs: prev.runs.map((r) =>
+                r.id === event.runId
+                  ? settled
+                    ? { ...r, ...settled }
+                    : {
+                        ...r,
+                        status: "completed",
+                        answer: r.answer + tailChunk,
+                        thinking: (r.thinking || "") + tailThought,
+                      }
+                  : r,
+              ),
+            };
+          });
           setLiveChunks((prev) => {
+            if (!(event.runId in prev)) return prev;
             const copy = { ...prev };
             delete copy[event.runId];
             return copy;
           });
           setLiveThoughts((prev) => {
+            if (!(event.runId in prev)) return prev;
             const copy = { ...prev };
             delete copy[event.runId];
             return copy;
@@ -427,6 +569,7 @@ function App() {
             return next;
           });
           setLiveTools((prev) => {
+            if (!(event.runId in prev)) return prev;
             const copy = { ...prev };
             delete copy[event.runId];
             return copy;
@@ -443,7 +586,11 @@ function App() {
         }
       }
     });
-  }, []);
+    return () => {
+      if (frameId) cancelAnimationFrame(frameId);
+      unwatch();
+    };
+  }, [reloadCurrent]);
 
   useEffect(() => {
     function onResize() {
@@ -505,6 +652,7 @@ function App() {
         pick({});
       }
       activeCaseIdRef.current = doc.id;
+      seedLiveBuffers(doc);
       setActiveCase(doc);
       remember(doc.id);
       setPendingPermissions((prev) => ({

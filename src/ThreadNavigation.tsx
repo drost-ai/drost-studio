@@ -23,8 +23,11 @@ export function useThreadScroll(
   id: string,
   permissionRun?: string,
   jump?: { runId: string; seq: number },
+  runCount = 0,
 ) {
   const lane = useRef<HTMLDivElement>(null);
+  const followingRef = useRef(true);
+  const prevRunCountRef = useRef(runCount);
   const [away, setAway] = useState(false);
   const [target, setTarget] = useState("");
 
@@ -32,28 +35,79 @@ export function useThreadScroll(
     const content = lane.current!;
     const viewport = content.parentElement!;
     const saved = positions.get(id);
-    let following = saved == null;
+    followingRef.current = saved == null;
+    prevRunCountRef.current = runCount;
+    let programmatic = false;
+    let lastTop = saved ?? viewport.scrollHeight;
+
+    const syncAway = () => {
+      const dist =
+        viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+      if (dist <= 32) {
+        followingRef.current = true;
+      }
+      setAway(!followingRef.current && dist > 32);
+    };
+
     const track = () => {
-      following =
-        viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 5;
-      setAway(!following);
+      const curTop = viewport.scrollTop;
+      if (!programmatic) {
+        const dist =
+          viewport.scrollHeight - viewport.clientHeight - curTop;
+        if (curTop < lastTop - 2 && dist > 16) {
+          followingRef.current = false;
+        } else if (dist <= 32) {
+          followingRef.current = true;
+        }
+      }
+      lastTop = curTop;
+      setAway(
+        !followingRef.current &&
+          viewport.scrollHeight - viewport.clientHeight - curTop > 16,
+      );
     };
+
     const follow = () => {
-      if (following) viewport.scrollTop = viewport.scrollHeight;
+      if (followingRef.current) {
+        programmatic = true;
+        viewport.scrollTop = viewport.scrollHeight;
+        lastTop = viewport.scrollTop;
+        programmatic = false;
+        setAway(false);
+      } else {
+        syncAway();
+      }
     };
+
+    programmatic = true;
     viewport.scrollTop = saved ?? viewport.scrollHeight;
-    track();
+    lastTop = viewport.scrollTop;
+    programmatic = false;
+    syncAway();
+
     viewport.addEventListener("scroll", track, { passive: true });
     // Observe both: output/permission cards grow the lane, drafts resize its viewport.
     const observer = new ResizeObserver(follow);
     observer.observe(viewport);
     observer.observe(content);
     return () => {
-      positions.set(id, following ? null : viewport.scrollTop);
+      positions.set(id, followingRef.current ? null : viewport.scrollTop);
       viewport.removeEventListener("scroll", track);
       observer.disconnect();
     };
   }, [id]);
+
+  useLayoutEffect(() => {
+    if (runCount > prevRunCountRef.current) {
+      followingRef.current = true;
+      const viewport = lane.current?.parentElement;
+      if (viewport) {
+        viewport.scrollTop = viewport.scrollHeight;
+      }
+      setAway(false);
+    }
+    prevRunCountRef.current = runCount;
+  }, [runCount]);
 
   useLayoutEffect(() => {
     setTarget("");
@@ -62,6 +116,7 @@ export function useThreadScroll(
       lane.current!.querySelectorAll<HTMLElement>("[data-run-id]"),
     ).find((el) => el.dataset.runId === jump.runId);
     if (!run) return;
+    followingRef.current = false;
     run.scrollIntoView({ block: "start" });
     // Update tail-follow immediately, before the resize observer's first callback.
     run.closest(".lane")?.parentElement?.dispatchEvent(new Event("scroll"));
@@ -78,8 +133,13 @@ export function useThreadScroll(
           const viewport = lane.current!.parentElement!;
           const permission =
             permissionRun && lane.current?.querySelector(".perm-card");
-          if (permission) permission.scrollIntoView({ block: "center" });
-          else viewport.scrollTop = viewport.scrollHeight;
+          if (permission) {
+            permission.scrollIntoView({ block: "center" });
+          } else {
+            followingRef.current = true;
+            viewport.scrollTop = viewport.scrollHeight;
+            setAway(false);
+          }
         }}
       >
         {permissionRun ? (

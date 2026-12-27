@@ -1020,6 +1020,7 @@ class CaseService extends Threads {
         sessionSlot = existingSlot;
         sessionSlot.currentRunId = runId;
         runner = sessionSlot.runner;
+        job.runner = runner;
         turnSeq = ++sessionSlot.turnSeq;
         const attachPart = (options.attachments || [])
           .map(
@@ -1318,6 +1319,7 @@ class CaseService extends Threads {
           caseId,
           runId,
           summary: updatedSummary,
+          run: targetRun,
         });
       }
       return this.getCase(caseId);
@@ -1356,6 +1358,7 @@ class CaseService extends Threads {
           caseId,
           runId,
           summary: updatedSummary,
+          run: targetRun,
         });
       }
       return this.getCase(caseId);

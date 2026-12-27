@@ -131,14 +131,30 @@ const server = createServer(async (req, res) => {
       );
       return;
     }
-    // Round 3: emit 300 reasoning chunks (> 256 partial cap!) before final synthesis text
-    res.end(
-      sseTextStream(
-        body.model,
-        "Read README.md and ran approved Bash check via Agent Core Rust: Workspace tools work end-to-end!",
-        300,
-      ),
-    );
+    // Round 3: stream 300 reasoning chunks (> 256 partial cap!) + multi-chunk CommonMark/GFM prose
+    const richCodingAnswer = [
+      "Read README.md and ran approved Bash check via Agent Core Rust: Workspace tools work end-to-end!",
+      "",
+      "### Key conventions (from [AGENTS.md](./AGENTS.md))",
+      "",
+      "1. **Run `node --test tests/*.test.mjs` before packaging** to verify every host boundary.",
+      "",
+      "2. **Keep `packages/` and `desktop/` decoupled** across IPC:",
+      "   - Renderer modules in `src/Controls.tsx:42` stay strictly inert.",
+      "   - See [architecture.md](docs/architecture.md) for protocol rules.",
+      "",
+      "3. **Zero secrets on remote VMs** via loopback `ssh -R` relay.",
+      "",
+      "> [!IMPORTANT]",
+      "> All workspace mutations require explicit supervision or session opt-in.",
+    ].join("\n");
+    const fullPayload = sseTextStream(body.model, richCodingAnswer, 300);
+    const frames = fullPayload.split("\n\n").filter(Boolean);
+    for (let idx = 0; idx < frames.length; idx += 25) {
+      res.write(frames.slice(idx, idx + 25).join("\n\n") + "\n\n");
+      await new Promise((r) => setTimeout(r, 8));
+    }
+    res.end();
     return;
   }
 
@@ -280,7 +296,10 @@ try {
 
   const railHandle = p.getByRole("separator", { name: "Resize sidebar" });
   await railHandle.press("ArrowLeft");
-  assert.equal(await railHandle.getAttribute("aria-valuenow"), "310");
+  assert.equal(
+    await railHandle.getAttribute("aria-valuenow"),
+    process.platform === "darwin" ? "270" : "240",
+  );
   await fits(".rail,.rail .mast,.rail .find,.rail-modes");
   await size(800, 620);
   await p.locator(".app.narrow").waitFor();
@@ -358,6 +377,19 @@ try {
   await p.locator(".composer .perm-popover").waitFor();
   await p.getByRole("option", { name: /Supervised/ }).click();
 
+  // Verify composer minimum height matches T3's roomy 2-line prompt card
+  const composerMetrics = await p.locator(".drost-compose .composer").evaluate((el) => {
+    const ta = el.querySelector("textarea");
+    return {
+      cardHeight: Math.round(el.getBoundingClientRect().height),
+      taHeight: ta ? Math.round(ta.getBoundingClientRect().height) : 0,
+    };
+  });
+  assert(
+    composerMetrics.cardHeight >= 110 && composerMetrics.taHeight >= 74,
+    `Expected roomy T3-style composer card >=110px / textarea >=74px, got ${JSON.stringify(composerMetrics)}`,
+  );
+
   // Send explicit user prompt -> Read runs freely -> Bash prompts via ACP session/request_permission -> Approve -> >256 thinking chunks + full final synthesis response!
   await p
     .getByRole("textbox", { name: "Message" })
@@ -383,6 +415,31 @@ try {
     await readFile(join(sampleWorkspace, "verified.txt"), "utf8"),
     "approved-by-user",
   );
+
+  // Verify CommonMark/GFM structural parity: single loose <ol>, nested <ul>, bold-wrapping-code, inert file chips, GFM [!IMPORTANT] alert
+  const mdCheck = await p.locator(".draft .answer.drost-md").first().evaluate((el) => ({
+    olCount: el.querySelectorAll(":scope > ol").length,
+    nestedUlCount: el.querySelectorAll("ol > li > ul").length,
+    rawDoubleStars: (el.textContent || "").includes("**"),
+    agentChipCount: el.querySelectorAll('.md-file-chip[data-file-kind="agent"]').length,
+    mdChipCount: el.querySelectorAll('.md-file-chip[data-file-kind="md"]').length,
+    anchorCount: el.querySelectorAll("a[href]").length,
+    importantAlertCount: el.querySelectorAll('blockquote.md-alert[data-alert="important"]').length,
+  }));
+  assert.deepEqual(mdCheck, {
+    olCount: 1,
+    nestedUlCount: 1,
+    rawDoubleStars: false,
+    agentChipCount: 1,
+    mdChipCount: 1,
+    anchorCount: 0,
+    importantAlertCount: 1,
+  });
+
+  await p.screenshot({
+    path: `${screens}/studio-03a-coding-markdown-parity.png`,
+    scale: "css",
+  });
 
   // Structured tool rows & reasoning auto-collapse into T3-style "Worked for Xs" summary + left-gutter TurnScrubber
   const workFoldBtn = p.locator(".work-fold-toggle").first();
