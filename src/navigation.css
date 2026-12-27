@@ -50,10 +50,11 @@
   font-weight: 600;
   color: #8b919e;
 }
-.rail .mast .brand img {
+.rail .mast .brand-hex {
   width: 16px;
   height: 16px;
-  -webkit-user-drag: none;
+  color: #00c6cd;
+  flex: none;
 }
 .rail .rail-history {
   display: inline-flex;
@@ -325,7 +326,7 @@
   font-variant-numeric: tabular-nums;
 }
 .rail .nav-row + .nav-row {
-  margin-top: 3px;
+  margin-top: 4px;
 }
 .rail .sessions {
   padding-inline: 8px;
@@ -334,10 +335,10 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 3.5px;
   margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 9px 10px;
+  border-radius: 9px;
 }
 .rail .nav-row .session:is([aria-current], [aria-pressed="true"]) {
   background: #1a1d23;
@@ -357,8 +358,8 @@
   min-width: 0;
 }
 .rail .session-meta-top .tile {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 4px;
   font-size: 8.5px;
   font-weight: 650;
@@ -373,14 +374,15 @@
   gap: 6px;
 }
 .rail .session-top strong {
-  color: #f0f2f6;
-  font-weight: 500;
+  color: #d6dae3;
+  font-weight: 460;
   font-size: 13.5px;
   line-height: 19px;
   letter-spacing: 0;
 }
 .rail .session[aria-current] strong {
-  font-weight: 550;
+  color: #f4f6fa;
+  font-weight: 540;
 }
 .rail .nav-row .sub {
   padding-left: 0;

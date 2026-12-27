@@ -828,6 +828,7 @@ function App() {
             setFilter={setFilter}
             openFilterModal={() => setDialog({ kind: "filters" })}
             openSettings={() => openSettings("models")}
+            openUsage={() => openSettings("usage")}
             hasLiveProvider={hasLiveProvider}
             version={boot.version}
             searchRef={searchRef}

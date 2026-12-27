@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X, Check, Copy, ChevronDown, type LucideIcon } from "lucide-react";
+import {
+  X,
+  Check,
+  Copy,
+  ChevronDown,
+  WrapText,
+  type LucideIcon,
+} from "lucide-react";
 import type { EvidenceSnapshot } from "./api";
 
 export function IconButton({
@@ -32,7 +39,29 @@ export function IconButton({
 export function Logo() {
   return (
     <span className="brand">
-      <img src="./hex.svg" width={16} height={16} alt="" />
+      <svg
+        width={16}
+        height={16}
+        viewBox="0 0 64 64"
+        fill="none"
+        aria-hidden="true"
+        className="brand-hex"
+      >
+        <path
+          d="M32 5 L55.38 18.5 L55.38 45.5 L32 59 L8.62 45.5 L8.62 18.5 Z"
+          stroke="currentColor"
+          strokeWidth="4.5"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M32 19.5 L42.83 25.75 L42.83 38.25 L32 44.5 L21.17 38.25 L21.17 25.75 Z"
+          fill="currentColor"
+          fillOpacity="0.48"
+          stroke="currentColor"
+          strokeWidth="4"
+          strokeLinejoin="miter"
+        />
+      </svg>
       <span className="brand-primary">Drost</span>
       <span className="brand-secondary">Studio</span>
     </span>
@@ -433,19 +462,38 @@ function inline(
   return nodes;
 }
 
+function langChipKind(lang: string): FileChipKind | null {
+  const l = lang.trim().toLowerCase().split(/\s+/)[0] || "";
+  if (l === "ts" || l === "tsx" || l === "typescript") return "ts";
+  if (l === "js" || l === "jsx" || l === "mjs" || l === "cjs" || l === "javascript")
+    return "js";
+  if (l === "md" || l === "mdx" || l === "markdown") return "md";
+  if (l === "rs" || l === "rust" || l === "toml") return "rs";
+  if (l === "css" || l === "scss" || l === "html") return "css";
+  if (l === "json" || l === "yaml" || l === "yml" || l === "sql") return "data";
+  return null;
+}
+
 function Snippet({ lang, code }: { lang: string; code: string }) {
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = useState(true);
+  const chipKind = langChipKind(lang);
   return (
     <div className="snippet">
       <div className="split">
-        <span className="truncate">{lang || "code"}</span>
+        <span className="snippet-lang truncate" data-file-kind={chipKind || undefined}>
+          {chipKind && <FileChipIcon kind={chipKind} />}
+          <span>{lang || "text"}</span>
+        </span>
         <span className="grow" />
         <button
           type="button"
+          className="snippet-icon-btn"
           aria-pressed={wrap}
+          aria-label={wrap ? "Unwrap" : "Wrap"}
+          title={wrap ? "Disable line wrap" : "Wrap lines"}
           onClick={() => setWrap(!wrap)}
         >
-          {wrap ? "Unwrap" : "Wrap"}
+          <WrapText size={13} />
         </button>
         <CopyText label="Copy code" text={code} />
       </div>

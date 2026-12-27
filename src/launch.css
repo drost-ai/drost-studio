@@ -81,7 +81,7 @@
   align-items: center;
   text-align: center;
   gap: 6px;
-  padding: 6px 0 2px;
+  padding: 8px 0 4px;
 }
 .hero-headline {
   font: 400 clamp(24px, 2.6vw, 30px)/1.2 var(--sans);
@@ -89,12 +89,12 @@
   color: #f2f4f8;
 }
 .hero-headline span {
-  font-weight: 500;
-  color: #ffffff;
+  font-weight: 400;
+  color: #f2f4f8;
 }
 .hero-subproject {
-  font-size: 12.5px;
-  color: #7c828f;
+  font-size: 13.5px;
+  color: #8e94a0;
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -109,8 +109,8 @@
   justify-content: center;
   gap: 8px;
   font-size: 12px;
-  color: #737a87;
-  margin-top: 2px;
+  color: #7d8492;
+  margin-top: 3px;
 }
 .hero-folder-cta {
   height: 26px;
@@ -447,9 +447,9 @@
 }
 .hero-composer > textarea {
   width: 100%;
-  min-height: 56px;
+  min-height: 62px;
   max-height: 180px;
-  padding: 14px 16px 6px;
+  padding: 15px 16px 8px;
   resize: none;
   field-sizing: content;
   font: 400 14px/1.55 var(--sans);
@@ -571,16 +571,36 @@
   background: rgba(255, 255, 255, 0.045);
 }
 .hero-folder-input-pill {
+  position: relative;
+  cursor: pointer;
+}
+.hero-folder-input-pill .hero-folder-display {
+  max-width: 175px;
+}
+.hero-folder-input-pill:focus-within {
   cursor: text;
 }
+.hero-folder-input-pill:focus-within .hero-folder-display {
+  display: none;
+}
 .hero-folder-input-pill input {
-  width: 155px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
+  opacity: 0;
+  cursor: pointer;
   font-size: 11.5px;
   color: inherit;
   background: transparent;
   border: 0;
   outline: none;
+}
+.hero-folder-input-pill input:focus {
+  position: static;
+  width: 185px;
+  opacity: 1;
+  cursor: text;
 }
 .hero-folder-input-pill input::-webkit-calendar-picker-indicator {
   display: none !important;

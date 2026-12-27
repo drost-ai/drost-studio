@@ -308,11 +308,15 @@
   font: 11px/1.35 var(--sans);
   gap: 4px;
 }
-/* Float prompt hover actions without reserving dead vertical space below user bubbles. */
+/* Float prompt hover actions without reserving dead vertical space below user bubbles;
+   on Coding threads, assistant turn actions also reveal smoothly on hover/focus like T3. */
 @media (hover: hover) and (pointer: fine) {
   .drost-chat .dc-prompt:not(:hover, :focus-within) > .dc-actions {
     opacity: 0;
     pointer-events: none;
+  }
+  .drost-chat[data-mode="Coding"] .draft:not(:hover, :focus-within) .dc-turn-foot {
+    opacity: 0;
   }
   .drost-compose
     .dc-queue-row:not(:hover, :focus-within, :has(textarea))
@@ -324,6 +328,7 @@
   margin-top: 8px;
   gap: 2px;
   color: #666c79;
+  transition: opacity 0.16s ease;
 }
 .drost-chat .dc-turn-foot svg {
   width: 13px;
@@ -630,22 +635,56 @@
   color: #5ca8ee;
 }
 .answer.drost-md .snippet {
-  margin-block: 0.8em;
-  background: #121418;
-  border: 1px solid rgba(255, 255, 255, 0.068);
+  margin-block: 0.72em;
+  background: #13151a;
+  border: 1px solid rgba(255, 255, 255, 0.048);
   border-radius: 8px;
 }
 .answer.drost-md .snippet .split {
-  padding: 3px 5px 3px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  gap: 3px;
-  font: 11.5px var(--mono);
+  padding: 6px 8px 0 13px;
+  background: transparent;
+  border-bottom: 0;
+  color: #8b919e;
+  gap: 2px;
+  font: 11px var(--mono);
+}
+.answer.drost-md .snippet .snippet-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.answer.drost-md .snippet .snippet-lang svg {
+  width: 12.5px;
+  height: 12.5px;
+  color: #5ca8ee;
+}
+.answer.drost-md .snippet .snippet-lang[data-file-kind="js"] svg {
+  color: #eab308;
+}
+.answer.drost-md .snippet .snippet-lang[data-file-kind="rs"] svg {
+  color: #fb923c;
+}
+.answer.drost-md .snippet .snippet-lang[data-file-kind="css"] svg {
+  color: #a78bfa;
+}
+.answer.drost-md .snippet .snippet-lang[data-file-kind="data"] svg {
+  color: #34d399;
+}
+.answer.drost-md .snippet .copy-text span {
+  display: none;
+}
+.answer.drost-md .snippet :is(.snippet-icon-btn, .copy-text) {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 5px;
+  color: #7c828f;
 }
 .answer.drost-md .snippet pre {
   max-height: 52dvh;
-  padding: 11px 13px;
-  font: 0.88em/1.6 var(--mono);
+  padding: 8px 13px 12px;
+  font: 0.875em/1.58 var(--mono);
   letter-spacing: 0;
 }
 .answer.drost-md .snippet button[aria-pressed="true"] {
@@ -856,11 +895,30 @@
   color: #d6dbe4;
   font-weight: 500;
 }
+.drost-compose .tools .perm-wrap {
+  flex: none;
+}
 .drost-compose .tools .perm-trigger {
   color: #8a909d;
   font-size: 12px;
   font-weight: 470;
   gap: 5px;
+}
+.drost-compose .tools .perm-trigger.perm-default {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: #828895;
+}
+.drost-compose .tools .perm-trigger.perm-default:hover {
+  color: #e4e8f0;
+  background: rgba(255, 255, 255, 0.055);
+  border-color: transparent;
+}
+.drost-compose .tools .perm-trigger.perm-elevated {
+  color: #e8ecf2;
+  background: rgba(255, 255, 255, 0.055);
+  padding-inline: 8px;
 }
 .drost-compose .tools > .icon {
   width: 28px;

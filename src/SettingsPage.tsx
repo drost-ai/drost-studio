@@ -204,11 +204,13 @@ export function SettingsPage({
   return (
     <div className="work settings-work">
       <header className="top">
-        <IconButton
-          label={rail ? "Hide sidebar" : "Show sidebar"}
-          icon={PanelLeft}
-          action={toggleRail}
-        />
+        {!rail && (
+          <IconButton
+            label="Show sidebar"
+            icon={PanelLeft}
+            action={toggleRail}
+          />
+        )}
         <strong>Settings</strong>
         <span className="slash">/</span>
         <span className="muted">

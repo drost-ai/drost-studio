@@ -27,7 +27,6 @@ import {
   RotateCcw,
   Search,
   Server,
-  Shield,
   ShieldAlert,
   Sparkles,
   Square,
@@ -124,7 +123,7 @@ export function permissionModeLabel(
 
 function PermissionModeIcon({
   mode,
-  size = 13,
+  size = 13.5,
 }: {
   mode: PermissionModeId;
   size?: number;
@@ -133,7 +132,7 @@ function PermissionModeIcon({
     return <Zap size={size} className="perm-warn" />;
   if (mode === "acceptEdits")
     return <FileCheck2 size={size} className="teal" />;
-  return <Shield size={size} />;
+  return <Lock size={size} />;
 }
 
 export function PermissionPicker({
@@ -164,21 +163,24 @@ export function PermissionPicker({
   }, [open]);
 
   const active = current || "default";
+  const isDefault = active === "default";
 
   return (
-    <div ref={boxRef} className="mp-wrap">
+    <div ref={boxRef} className="mp-wrap perm-wrap">
       <button
         type="button"
-        className={`mp-trigger compact perm-trigger ${open ? "open" : ""}`}
+        className={`mp-trigger compact perm-trigger ${isDefault ? "perm-default" : "perm-elevated"} ${open ? "open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Autonomy: ${permissionModeLabel(active)}`}
-        title={`Autonomy: ${permissionModeLabel(active)}`}
+        title={`Permissions: ${permissionModeLabel(active)}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <PermissionModeIcon mode={active} size={13} />
-        <span className="truncate">{permissionModeLabel(active, true)}</span>
-        <ChevronDown size={12} />
+        <PermissionModeIcon mode={active} size={isDefault ? 14 : 13} />
+        <span className={isDefault ? "sr-only" : "truncate"}>
+          {permissionModeLabel(active, true)}
+        </span>
+        {!isDefault && <ChevronDown size={11.5} />}
       </button>
 
       {open && (
@@ -763,7 +765,7 @@ export function Thread({
   );
 
   return (
-    <div className="lane thread drost-chat" ref={lane}>
+    <div className="lane thread drost-chat" data-mode={c.mode} ref={lane}>
       <TurnScrubber runs={c.runs} lane={lane} liveChunks={liveChunks} />
       <ThreadFind lane={lane} />
       {!coding && c.runs.length === 0 && c.question && (
@@ -1727,18 +1729,6 @@ export function Composer({
               />
             )}
             <span className="grow" />
-            {!external && (
-              <PermissionPicker
-                current={c.permissionMode || "default"}
-                onPick={async (mode) => {
-                  try {
-                    await onChangePermissionMode(mode);
-                  } catch (err) {
-                    setWarning(describeError(err));
-                  }
-                }}
-              />
-            )}
             {external ? (
               <span className="truncate">Managed by {external}</span>
             ) : (
@@ -1770,6 +1760,18 @@ export function Composer({
                 }}
                 onOpenProvidersSettings={onOpenProvidersSettings}
                 onRefresh={onRefreshProviders}
+              />
+            )}
+            {!external && (
+              <PermissionPicker
+                current={c.permissionMode || "default"}
+                onPick={async (mode) => {
+                  try {
+                    await onChangePermissionMode(mode);
+                  } catch (err) {
+                    setWarning(describeError(err));
+                  }
+                }}
               />
             )}
             {activeRun && (

@@ -12,6 +12,7 @@ import {
   ArrowRight,
   BookmarkCheck,
   Check,
+  ChevronDown,
   Circle,
   CircleDot,
   FileText,
@@ -147,7 +148,11 @@ export function FieldDock(props: Props) {
           }}
         />
       )}
-      <nav className="fd-tabs" aria-label="Inspector views">
+      <nav
+        className="fd-tabs"
+        aria-label="Inspector views"
+        hidden={coding && page === "source" && !overlay}
+      >
         {tabs.map(([id, title]) => (
           <button
             key={id}
@@ -598,7 +603,7 @@ function Workspace({ c, files, change }: Props) {
         >
           <Folder size={15} />
           <span className="truncate">{folderName}</span>
-          <small>{remote ? "SSH" : "Local"}</small>
+          <ChevronDown size={14} className="fd-row-chevron" />
         </button>
         <button
           type="button"
@@ -607,6 +612,7 @@ function Workspace({ c, files, change }: Props) {
         >
           <FolderOpen size={15} />
           <span className="truncate">Browse files</span>
+          <ChevronDown size={14} className="fd-row-chevron" />
         </button>
         <button
           type="button"
@@ -628,6 +634,7 @@ function Workspace({ c, files, change }: Props) {
         >
           <GitBranch size={15} />
           <span className="truncate">Changes and history</span>
+          <ChevronDown size={14} className="fd-row-chevron" />
         </button>
         <button
           type="button"

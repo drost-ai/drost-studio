@@ -1184,13 +1184,16 @@ export function Setup({
             )}
           </div>
 
-          {/* Working Folder Pill (inline editable path input for Coding, click-to-browse pill for Red/Blue) */}
+          {/* Working Folder Pill (clean folder name at rest, editable path input on click/focus for Coding) */}
           {coding ? (
             <label
               className="hero-ctx-pill hero-folder-input-pill"
               title={draft.workspacePath || "Workspace folder path"}
             >
               <Folder size={12.5} />
+              <span className="hero-folder-display truncate" aria-hidden="true">
+                {folderDisplayLabel}
+              </span>
               <input
                 type="text"
                 list={isRemoteMachine ? undefined : "recent-workspaces-list"}

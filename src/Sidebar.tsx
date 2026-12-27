@@ -18,13 +18,14 @@ import {
   BellOff,
   Bookmark,
   BookmarkPlus,
+  ChartNoAxesColumn,
   Check,
   ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  CircleDot,
   Clock,
-  Command,
   Copy,
   Download,
   Ellipsis,
@@ -34,6 +35,7 @@ import {
   Folders,
   GitBranch,
   GitCompare,
+  GitPullRequest,
   Laptop,
   List,
   ListFilter,
@@ -150,6 +152,7 @@ interface Props {
   setFilter: (v: Filter) => void;
   openFilterModal: () => void;
   openSettings: () => void;
+  openUsage?: () => void;
   hasLiveProvider: boolean;
   version: string;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -622,6 +625,7 @@ export function Sidebar({
   setFilter,
   openFilterModal,
   openSettings,
+  openUsage,
   hasLiveProvider,
   searchRef,
   hide,
@@ -1784,7 +1788,7 @@ export function Sidebar({
               setProjectDraft("");
             }}
           >
-            <FolderPlus size={15.5} />
+            <GitPullRequest size={15.5} />
           </button>
           <button
             type="button"
@@ -1795,18 +1799,20 @@ export function Sidebar({
             title="Saved views"
             onClick={viewsMenu}
           >
-            <Bookmark size={15.5} />
+            <CircleDot size={15.5} />
           </button>
           <button
             type="button"
             className="icon"
-            aria-label="Command palette"
+            aria-label="Usage"
             title={
-              paletteKey ? `Command palette (${paletteKey})` : "Command palette"
+              paletteKey
+                ? `Usage · Command palette (${paletteKey})`
+                : "Usage"
             }
-            onClick={onPalette}
+            onClick={() => (openUsage ? openUsage() : onPalette())}
           >
-            <Command size={15.5} />
+            <ChartNoAxesColumn size={15.5} />
           </button>
         </div>
       </footer>

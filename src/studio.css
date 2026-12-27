@@ -1053,10 +1053,12 @@ main {
 dialog {
   padding: 0;
   margin: auto;
-  border: 1px solid var(--edge);
-  background: var(--card);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: rgba(19, 21, 26, 0.96);
+  backdrop-filter: blur(24px) saturate(1.1);
+  -webkit-backdrop-filter: blur(24px) saturate(1.1);
   color: var(--ink);
-  box-shadow: 0 24px 70px #000a;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
   width: min(405px, 90vw);
   max-height: 86dvh;
   border-radius: 16px;
@@ -1264,7 +1266,7 @@ kbd {
   }
 }
 .timeline {
-  background: var(--paper);
+  background: transparent;
 }
 
 
@@ -1506,10 +1508,12 @@ kbd {
   top: calc(100% + 6px);
   z-index: 30;
   width: min(340px, 86vw);
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  box-shadow: 0 18px 48px #000b;
+  background: rgba(19, 21, 26, 0.95);
+  backdrop-filter: blur(22px) saturate(1.12);
+  -webkit-backdrop-filter: blur(22px) saturate(1.12);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
   padding: 8px;
 }
 .mp-popover.upward {
@@ -1960,8 +1964,8 @@ dialog.wide-dialog {
   margin: 0 auto;
 }
 .settings-header h1 {
-  font: 680 26px var(--font-display);
-  letter-spacing: -0.03em;
+  font: 520 23px/1.25 var(--sans);
+  letter-spacing: -0.022em;
   margin-bottom: 4px;
 }
 .settings-header p {

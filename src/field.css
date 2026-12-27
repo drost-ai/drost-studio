@@ -223,6 +223,10 @@ button.fd-detail-row:hover {
   font-weight: 450;
   color: #7c828f;
 }
+.fd-detail-row .fd-row-chevron {
+  margin-left: auto;
+  color: #757b88;
+}
 .setup-env-caption,
 .fd-details-note {
   padding: 6px 10px 4px;
