@@ -196,17 +196,17 @@ kbd {
   color: var(--ink);
 }
 .mac .mast {
-  padding-left: 88px;
+  padding-left: 90px;
 }
 .mac .mast .icon {
   display: none;
 }
 .mac .brand {
-  font-size: 12.4px;
+  font-size: 12px;
 }
 .mac:not(.rail-open) .top,
 .mac.narrow .top {
-  padding-left: 88px;
+  padding-left: 90px;
 }
 /* Session rail */
 .rail {
@@ -530,7 +530,7 @@ main {
 }
 .lane {
   margin-inline: auto;
-  max-width: 48rem;
+  max-width: 46rem;
   width: 100%;
 }
 .thread {

@@ -296,9 +296,14 @@ try {
 
   const railHandle = p.getByRole("separator", { name: "Resize sidebar" });
   await railHandle.press("ArrowLeft");
-  assert.equal(
-    await railHandle.getAttribute("aria-valuenow"),
-    process.platform === "darwin" ? "270" : "240",
+  const minAttr = Number(await railHandle.getAttribute("aria-valuemin"));
+  const nowAttr = Number(await railHandle.getAttribute("aria-valuenow"));
+  assert.equal(nowAttr, minAttr);
+  assert(
+    process.platform === "darwin"
+      ? minAttr >= 325 && minAttr <= 355
+      : minAttr >= 208 && minAttr <= 280,
+    `Expected brand-probed sidebar min width in T3 range, got ${minAttr}px`,
   );
   await fits(".rail,.rail .mast,.rail .find,.rail-modes");
   await size(800, 620);

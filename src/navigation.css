@@ -1,141 +1,191 @@
 /* Imported by Sidebar before studio.css. Keep the shell's width, drag region,
    Mac traffic-light inset and narrow-window overlay; scope rail overrides here. */
 .rail {
-  --nav-hover: #16191f;
-  --nav-current: #1a1d23;
+  --nav-hover: oklch(21% 0.012 260);
+  --nav-current: oklch(24% 0.016 260);
   --nav-tight: 8px;
-  background: #101215;
-  border-right: 1px solid #1c1f25;
+  background: oklch(16% 0.008 260);
+  border-right: 1px solid oklch(25% 0.011 260);
+}
+.rail-brand-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: var(--bar, 52px);
+  padding: 0 12px 0 8px;
+  border-right: 1px solid transparent;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+.mac .rail-brand-probe {
+  padding-left: 90px;
+}
+.rail-brand-probe .probe-trigger {
+  width: 28px;
+  height: 28px;
+  margin-right: 12px;
+  flex: none;
+}
+.rail-brand-probe .probe-history {
+  width: 56px;
+  height: 28px;
+  margin-left: 4px;
+  flex: none;
+}
+.rail .mast,
+.rail-brand-probe {
+  justify-content: flex-start;
+  gap: 0;
 }
 .rail .mast {
-  justify-content: flex-start;
-  gap: 5px;
-  padding: 0 7px 0 12px;
+  padding: 0 12px 0 8px;
   height: var(--bar, 52px);
 }
 .mac .rail .mast {
-  padding-left: 76px;
-  padding-right: 6px;
-  gap: 4px;
+  padding-left: 90px;
+  padding-right: 12px;
+  gap: 0;
 }
 .rail .mast > .icon,
 .mac .rail .mast > .icon {
   display: inline-flex;
-  width: 23px;
-  height: 23px;
+  width: 28px;
+  height: 28px;
+  margin-right: 12px;
   border-radius: 6px;
-  color: #8b919e;
+  color: oklch(68% 0.012 260);
 }
 .rail .mast > .icon svg {
-  width: 14.5px;
-  height: 14.5px;
+  width: 16px;
+  height: 16px;
 }
-.rail .mast .brand {
-  gap: 5px;
+:is(.rail .mast, .rail-brand-probe) .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-display);
-  font-size: 11.25px;
+  font-size: 12px;
   font-stretch: 100%;
-  letter-spacing: 0.075em;
+  letter-spacing: 0.1em;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
   min-width: 0;
   flex: none;
 }
-.rail .mast .brand-primary {
-  font-weight: 750;
-  color: #f2f4f8;
+:is(.rail .mast, .rail-brand-probe) .brand-primary {
+  font-weight: 700;
+  color: oklch(96% 0.003 260);
 }
-.rail .mast .brand-secondary {
+:is(.rail .mast, .rail-brand-probe) .brand-secondary {
   font-weight: 600;
-  color: #8b919e;
+  color: oklch(68% 0.012 260);
 }
-.rail .mast .brand-hex {
-  width: 15px;
-  height: 15px;
+:is(.rail .mast, .rail-brand-probe) .brand-hex {
+  width: 16px;
+  height: 16px;
   color: #00c6cd;
   flex: none;
 }
 .rail .rail-history {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  margin-left: auto;
+  gap: 0;
+  margin-left: 4px;
   flex: none;
 }
 .rail .rail-history .icon,
 .mac .rail .rail-history .icon {
   display: inline-flex;
-  width: 21px;
-  height: 21px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
-  color: #8b919e;
+  color: oklch(68% 0.012 260);
 }
 .rail .rail-history .icon:disabled {
   opacity: 0.36;
 }
 .rail .rail-history .icon svg {
-  width: 13.5px;
-  height: 13.5px;
+  width: 14px;
+  height: 14px;
 }
 .rail .find {
-  padding: 2px 8px 6px;
-  gap: 2px;
+  padding: 2px 8px 4px;
+  gap: 4px;
 }
 .rail .search {
-  height: 30px;
-  padding: 0 4px 0 6px;
-  gap: 7px;
+  height: 32px;
+  padding: 0 6px 0 8px;
+  gap: 8px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: #828895;
+  color: oklch(68% 0.012 260);
+}
+.rail .search > svg {
+  width: 16px;
+  height: 16px;
+  color: color-mix(in srgb, oklch(68% 0.012 260) 85%, oklch(16% 0.008 260));
 }
 .rail .search:hover {
-  background: rgba(255, 255, 255, 0.028);
+  background: var(--nav-hover);
+  color: var(--ink);
 }
 .rail .search:focus-within {
-  background: rgba(255, 255, 255, 0.038);
-  border-color: rgba(255, 255, 255, 0.085);
+  background: var(--nav-hover);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 .rail .search input {
   flex: 1;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
   height: 100%;
   outline: none;
   color: var(--ink);
 }
+.rail .search input::placeholder {
+  color: oklch(68% 0.012 260);
+  font-weight: 500;
+}
 .rail .find > .icon {
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
-  color: #828895;
+  color: oklch(68% 0.012 260);
+}
+.rail .find > .icon svg {
+  width: 16px;
+  height: 16px;
 }
 .rail .find > .icon:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--nav-hover);
 }
 
 /* 4-column discipline filter pills matching T3-style Drost Studio */
 .rail .rail-modes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3.5px;
+  gap: 4px;
   flex: none;
-  margin: 2px 8px 10px;
+  margin: 4px 8px 10px;
   padding: 0;
   background: transparent;
   border: 0;
 }
 .rail .rail-modes button {
   height: 26px;
-  gap: 3.5px;
-  padding-inline: 4px;
+  gap: 4px;
+  padding-inline: 6px;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0;
-  color: #888e9b;
-  border: 1px solid rgba(255, 255, 255, 0.068);
+  color: oklch(68% 0.012 260);
+  border: 1px solid color-mix(in srgb, oklch(25% 0.011 260) 75%, transparent);
   border-radius: 6px;
   background: transparent;
   white-space: nowrap;
@@ -342,7 +392,7 @@
   border-radius: 9px;
 }
 .rail .nav-row .session:is([aria-current], [aria-pressed="true"]) {
-  background: #1a1d23;
+  background: var(--nav-current);
   box-shadow: none;
 }
 .rail .nav-more:focus-visible {
@@ -475,28 +525,33 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px 4px 14px;
-  font-size: 12px;
-  color: #7c828f;
+  padding: 6px 14px 5px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: oklch(64% 0.012 260);
   font-variant-numeric: tabular-nums;
 }
 .rail .rail-foot {
-  min-height: 38px;
-  padding: 4px 10px 8px 9px;
+  min-height: 40px;
+  padding: 4px 10px 10px 10px;
   border-top: 0;
   justify-content: flex-start;
 }
 .rail .rail-foot-icons {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 .rail .rail-foot-icons .icon {
   position: relative;
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  color: #7c828f;
+  color: oklch(64% 0.012 260);
+}
+.rail .rail-foot-icons .icon svg {
+  width: 16px;
+  height: 16px;
 }
 .rail .rail-foot-icons .icon:hover,
 .rail .rail-foot-icons .icon.active-foot {

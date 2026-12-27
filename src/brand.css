@@ -35,14 +35,14 @@
 :root {
   --drost-cyan: #00c6cd;
   --drost-red: #f2643a;
-  --color-background: #0b0b0d;
-  --color-surface: #101215;
-  --color-surface-elevated: #121418;
-  --color-border: rgba(255, 255, 255, 0.066);
-  --color-border-strong: rgba(255, 255, 255, 0.1);
-  --color-foreground: #f2f4f8;
-  --color-foreground-muted: #8e94a0;
-  --color-foreground-subtle: #6e7481;
+  --color-background: oklch(13% 0.005 260);
+  --color-surface: oklch(16% 0.008 260);
+  --color-surface-elevated: oklch(19% 0.01 260);
+  --color-border: oklch(25% 0.011 260);
+  --color-border-strong: oklch(27% 0.012 260);
+  --color-foreground: oklch(96% 0.003 260);
+  --color-foreground-muted: oklch(68% 0.012 260);
+  --color-foreground-subtle: oklch(56% 0.011 260);
   --color-accent: #00c6cd;
   --color-accent-strong: #2ce0e6;
   --color-accent-soft: rgba(0, 198, 205, 0.13);

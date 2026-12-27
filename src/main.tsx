@@ -33,7 +33,7 @@ import {
   type ToolCallRecord,
   type PlanEntry,
 } from "./api";
-import { Modal, IconButton, Tile } from "./Controls";
+import { Modal, IconButton, Logo, Tile } from "./Controls";
 import { DrostModeMark } from "./DrostMarks";
 import type { SelectedModel } from "./ModelPicker";
 import { Dialogs, Inspector } from "./Panels";
@@ -74,11 +74,11 @@ const message = (err: unknown) =>
   describeError(err) || "The operation could not be completed.";
 
 const mac = new URLSearchParams(location.search).get("chrome") === "mac";
-const RAIL_MIN = mac ? 270 : 240;
-const RAIL_DEFAULT = mac ? 272 : 256;
-const RAIL_MAX = 440;
+const BASE_RAIL_MIN = 13 * 16;
+const BASE_RAIL_DEFAULT = 16 * 16;
+const MAIN_CONTENT_MIN_WIDTH = 40 * 16;
+const FALLBACK_BRAND_WIDTH = mac ? 336 : 256;
 const RAIL_COLLAPSE_THRESHOLD = 140;
-const clamp = (n: number) => Math.max(RAIL_MIN, Math.min(n, RAIL_MAX));
 
 function App() {
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
@@ -110,12 +110,40 @@ function App() {
   const [dialog, setDialog] = useState<DialogTopic | null>(null);
   const [filter, setFilter] = useState<Filter>(ALL_FILTER);
 
-  const [railWidth, setRailWidth] = useState(() =>
-    clamp(Number(localStorage.getItem("drost.railWidth.v3")) || RAIL_DEFAULT),
+  const [width, setWidth] = useState(innerWidth);
+  const [brandWidth, setBrandWidth] = useState(FALLBACK_BRAND_WIDTH);
+  const brandProbeRef = useCallback((probe: HTMLDivElement | null) => {
+    if (!probe) return;
+    const update = () => {
+      const w = Math.ceil(probe.getBoundingClientRect().width);
+      if (w > 0) setBrandWidth(w);
+    };
+    update();
+    void document.fonts?.ready?.then(update);
+    const ro = new ResizeObserver(update);
+    ro.observe(probe);
+    return () => ro.disconnect();
+  }, []);
+
+  const railMin = Math.max(BASE_RAIL_MIN, Math.ceil(brandWidth));
+  const railMax = Math.max(
+    railMin,
+    Math.min(520, Math.floor(width) - MAIN_CONTENT_MIN_WIDTH),
   );
+  const clampRail = useCallback(
+    (n: number) => Math.max(railMin, Math.min(n, railMax)),
+    [railMin, railMax],
+  );
+  const [storedRailWidth, setStoredRailWidth] = useState(() => {
+    const saved = Number(localStorage.getItem("drost.railWidth.v4"));
+    return Number.isFinite(saved) && saved > 0
+      ? Math.max(BASE_RAIL_MIN, saved)
+      : BASE_RAIL_DEFAULT;
+  });
+  const railWidth = Math.max(railMin, Math.min(storedRailWidth, railMax));
   useEffect(() => {
-    localStorage.setItem("drost.railWidth.v3", String(railWidth));
-  }, [railWidth]);
+    localStorage.setItem("drost.railWidth.v4", String(storedRailWidth));
+  }, [storedRailWidth]);
   useEffect(applyPreferences, []);
   const [surface, show] = useState<Surface>(null);
   const [note, tell] = useState("");
@@ -163,7 +191,6 @@ function App() {
     }
   };
 
-  const [width, setWidth] = useState(innerWidth);
   const [rail, setRail] = useState(innerWidth >= 840);
   const [inspectorWidth, resizeDock] = useState(() =>
     dockWidth(Number(localStorage.getItem("drost.inspectorWidth.v2")) || 280),
@@ -199,7 +226,7 @@ function App() {
   const chatInsetEnd = (() => {
     if (narrow || overlay) return 0;
     const pad = 48;
-    const maxChat = 768;
+    const maxChat = 736;
     const cardOpen =
       details && (viewMode === "setup" || Boolean(activeCase));
     const cardW = viewMode === "setup" ? 280 : shownWidth;
@@ -952,6 +979,15 @@ function App() {
       className={`app ${dim ? "graphite" : ""} ${mac ? "mac" : ""} ${overlay ? "overlay" : ""} ${narrow ? "narrow" : ""} ${rail ? "rail-open" : ""}`}
       style={{ "--rail": railWidth + "px" } as React.CSSProperties}
     >
+      <div
+        aria-hidden="true"
+        ref={brandProbeRef}
+        className="rail-brand-probe"
+      >
+        <span className="probe-trigger" />
+        <Logo />
+        <span className="probe-history" />
+      </div>
       {rail && (
         <>
           <Sidebar
@@ -999,8 +1035,8 @@ function App() {
               tabIndex={0}
               aria-orientation="vertical"
               aria-label="Resize sidebar"
-              aria-valuemin={RAIL_MIN}
-              aria-valuemax={RAIL_MAX}
+              aria-valuemin={railMin}
+              aria-valuemax={railMax}
               aria-valuenow={railWidth}
               className="handle"
               onPointerDown={(e) =>
@@ -1012,13 +1048,15 @@ function App() {
                   e.currentTarget.releasePointerCapture(e.pointerId);
                   setRail(false);
                 } else {
-                  setRailWidth(clamp(e.clientX));
+                  setStoredRailWidth(clampRail(e.clientX));
                 }
               }}
-              onDoubleClick={() => setRailWidth(RAIL_DEFAULT)}
+              onDoubleClick={() => setStoredRailWidth(BASE_RAIL_DEFAULT)}
               onKeyDown={(e) => {
-                if (e.key === "ArrowRight") setRailWidth(clamp(railWidth + 12));
-                if (e.key === "ArrowLeft") setRailWidth(clamp(railWidth - 12));
+                if (e.key === "ArrowRight")
+                  setStoredRailWidth(clampRail(railWidth + 12));
+                if (e.key === "ArrowLeft")
+                  setStoredRailWidth(clampRail(railWidth - 12));
               }}
             />
           )}

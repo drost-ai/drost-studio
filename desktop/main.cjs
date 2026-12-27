@@ -25,9 +25,9 @@ function display() {
     minWidth: 720,
     minHeight: 520,
     show: false,
-    backgroundColor: "#0b0b0d",
+    backgroundColor: "#08090c",
     ...(mac
-      ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 19 } }
+      ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 20 } }
       : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

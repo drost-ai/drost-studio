@@ -42,12 +42,12 @@
   max-width: min(82%, 60ch);
   font-size: 14px;
   line-height: 1.48;
-  background: #171a20;
-  border: 1px solid rgba(255, 255, 255, 0.045);
+  background: oklch(21% 0.012 260);
+  border: 1px solid rgba(255, 255, 255, 0.055);
   border-radius: 16px;
   padding: 8px 14px;
   margin-bottom: 0;
-  color: #f2f4f8;
+  color: oklch(96% 0.003 260);
 }
 .drost-chat .question p,
 .drost-chat .question .drost-md > :first-child {
@@ -108,7 +108,7 @@
 /* Left-gutter vertical prompt navigation scrubber (T3 fisheye minimap ticks) */
 .turn-scrubber {
   position: fixed;
-  left: calc(var(--rail, 268px) + 24px);
+  left: calc(var(--rail, 336px) + 24px);
   top: calc(var(--bar, 52px) + (100dvh - var(--bar, 52px)) / 2);
   transform: translateY(-50%);
   z-index: 18;
@@ -957,23 +957,19 @@
 }
 .drost-compose .composer {
   position: relative;
-  background: rgba(17, 19, 23, 0.965);
-  backdrop-filter: blur(24px) saturate(1.12);
-  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  background: color-mix(in oklab, oklch(19% 0.01 260) 94%, oklch(13% 0.005 260));
+  backdrop-filter: blur(20px) saturate(1.1);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.072);
-  box-shadow:
-    inset 0 1px rgba(255, 255, 255, 0.03),
-    0 14px 32px -18px rgba(0, 0, 0, 0.82);
+  border: 1px solid oklch(27% 0.012 260);
+  box-shadow: 0 14px 32px -18px rgb(0 0 0 / 75%);
   transition:
     border-color 0.14s,
     box-shadow 0.14s;
 }
 .drost-compose .composer:focus-within {
-  border-color: rgba(255, 255, 255, 0.125);
-  box-shadow:
-    inset 0 1px rgba(255, 255, 255, 0.04),
-    0 16px 36px -16px rgba(0, 0, 0, 0.85);
+  border-color: oklch(34% 0.015 260);
+  box-shadow: 0 16px 36px -16px rgb(0 0 0 / 82%);
 }
 .drost-compose .composer > textarea {
   /* Reflow with the lane when the dock opens, not just on the next key. */
