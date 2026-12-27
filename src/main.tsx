@@ -7,7 +7,12 @@ import {
   Activity,
   Bell,
   BookOpen,
+  FolderOpen,
+  Laptop,
+  Lock,
   Minimize2,
+  Plus,
+  Server,
   X,
   PanelLeft,
   PanelRight,
@@ -69,7 +74,11 @@ const message = (err: unknown) =>
   describeError(err) || "The operation could not be completed.";
 
 const mac = new URLSearchParams(location.search).get("chrome") === "mac";
-const clamp = (n: number) => Math.max(244, Math.min(n, 360));
+const RAIL_MIN = 304;
+const RAIL_DEFAULT = 312;
+const RAIL_MAX = 440;
+const RAIL_COLLAPSE_THRESHOLD = 140;
+const clamp = (n: number) => Math.max(RAIL_MIN, Math.min(n, RAIL_MAX));
 
 function App() {
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
@@ -102,10 +111,10 @@ function App() {
   const [filter, setFilter] = useState<Filter>(ALL_FILTER);
 
   const [railWidth, setRailWidth] = useState(() =>
-    clamp(Number(localStorage.getItem("railWidth")) || 256),
+    clamp(Number(localStorage.getItem("drost.railWidth.v2")) || RAIL_DEFAULT),
   );
   useEffect(() => {
-    localStorage.setItem("railWidth", String(railWidth));
+    localStorage.setItem("drost.railWidth.v2", String(railWidth));
   }, [railWidth]);
   useEffect(applyPreferences, []);
   const [surface, show] = useState<Surface>(null);
@@ -157,10 +166,10 @@ function App() {
   const [width, setWidth] = useState(innerWidth);
   const [rail, setRail] = useState(innerWidth >= 840);
   const [inspectorWidth, resizeDock] = useState(() =>
-    dockWidth(Number(localStorage.getItem("inspectorWidth")) || 354),
+    dockWidth(Number(localStorage.getItem("drost.inspectorWidth.v2")) || 300),
   );
   useEffect(() => {
-    localStorage.setItem("inspectorWidth", String(inspectorWidth));
+    localStorage.setItem("drost.inspectorWidth.v2", String(inspectorWidth));
   }, [inspectorWidth]);
   const [details, setDetails] = useState(
     innerWidth >= Math.max(1100, railWidth + inspectorWidth + 496),
@@ -588,7 +597,12 @@ function App() {
   const actions: Record<string, () => void> = {
     new: () => openNewSession(),
     sidebar: () => (rail ? setRail(false) : showRail()),
-    details: () => (details ? setDetails(false) : openDock(dockPage)),
+    details: () =>
+      details
+        ? setDetails(false)
+        : viewMode === "setup"
+          ? setDetails(true)
+          : openDock(dockPage),
     activity: () => openDock("activity"),
     source: () => openDock("source"),
     focus: toggleFocus,
@@ -817,18 +831,23 @@ function App() {
               tabIndex={0}
               aria-orientation="vertical"
               aria-label="Resize sidebar"
-              aria-valuemin={244}
-              aria-valuemax={360}
+              aria-valuemin={RAIL_MIN}
+              aria-valuemax={RAIL_MAX}
               aria-valuenow={railWidth}
               className="handle"
               onPointerDown={(e) =>
                 e.currentTarget.setPointerCapture(e.pointerId)
               }
               onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                if (e.clientX < RAIL_COLLAPSE_THRESHOLD) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                  setRail(false);
+                } else {
                   setRailWidth(clamp(e.clientX));
+                }
               }}
-              onDoubleClick={() => setRailWidth(256)}
+              onDoubleClick={() => setRailWidth(RAIL_DEFAULT)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowRight") setRailWidth(clamp(railWidth + 12));
                 if (e.key === "ArrowLeft") setRailWidth(clamp(railWidth - 12));
@@ -1000,7 +1019,7 @@ function App() {
                   />
                 </>
               )}
-              {viewMode === "case" && activeCase && (
+              {viewMode === "case" && activeCase ? (
                 <>
                   {focusLayout && (
                     <IconButton
@@ -1036,7 +1055,16 @@ function App() {
                     active={details}
                   />
                 </>
-              )}
+              ) : viewMode === "setup" ? (
+                <IconButton
+                  icon={PanelRight}
+                  label={
+                    details ? "Hide session details" : "Show session details"
+                  }
+                  action={actions.details}
+                  active={details}
+                />
+              ) : null}
             </div>
           </header>
 
@@ -1076,7 +1104,17 @@ function App() {
               })}
             </nav>
           )}
-          <div className="stage">
+          <div
+            className="stage"
+            style={
+              {
+                "--fd-reserve":
+                  viewMode === "case" && details && !overlay
+                    ? `${shownWidth + 28}px`
+                    : "0px",
+              } as React.CSSProperties
+            }
+          >
             <main
               inert={viewMode === "case" && overlay && details && !!activeCase}
             >
@@ -1313,6 +1351,81 @@ function App() {
                 />
               )}
             </main>
+
+            {viewMode === "setup" && details && !overlay && (() => {
+              const effDraft =
+                setupDraft ||
+                makeInitialSetupDraft({
+                  projects: boot.projects,
+                  profiles: boot.profiles,
+                  connectors: boot.connectors,
+                });
+              const curMachine =
+                boot.machines.machines.find(
+                  (m) => m.id === (effDraft.machineId || "local"),
+                ) || boot.machines.machines[0];
+              const remote = curMachine?.kind === "ssh";
+              const folderLabel =
+                (effDraft.mode === "Coding"
+                  ? effDraft.workspacePath
+                  : effDraft.fieldWorkspacePath
+                )
+                  .replace(/[/\\]+$/, "")
+                  .split(/[/\\]/)
+                  .pop() || "Current checkout";
+              return (
+                <aside
+                  className="fd setup-env-card"
+                  aria-label="Environment overview"
+                >
+                  <div className="setup-env-list">
+                    <button
+                      type="button"
+                      className="setup-env-row"
+                      onClick={() => openSettings("machines")}
+                    >
+                      {remote ? <Server size={14} /> : <Laptop size={14} />}
+                      <span className="truncate">
+                        {curMachine?.label || "Local Machine"}
+                        {boot.cases.length ? ` (${boot.cases.length})` : ""}
+                      </span>
+                    </button>
+                    <div className="setup-env-row">
+                      <FolderOpen size={14} />
+                      <span className="truncate">{folderLabel}</span>
+                    </div>
+                    <div className="setup-env-row">
+                      <Lock size={14} />
+                      <span className="truncate">
+                        {effDraft.permissionMode === "bypassPermissions"
+                          ? "Full autonomy"
+                          : effDraft.permissionMode === "acceptEdits"
+                            ? "Auto-accept edits"
+                            : "Supervised"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="setup-env-row"
+                      onClick={() => openSettings("machines")}
+                    >
+                      <Plus size={14} />
+                      <span className="truncate">Manage SSH machines</span>
+                    </button>
+                    <div className="setup-env-sep" />
+                    <div className="setup-env-row">
+                      <DrostModeMark mode={effDraft.mode} size={13} />
+                      <span className="truncate">{effDraft.mode} Agent</span>
+                      <small>ACP v1</small>
+                    </div>
+                    <p className="setup-env-caption">
+                      Workspace &amp; evidence details appear here once this
+                      thread starts.
+                    </p>
+                  </div>
+                </aside>
+              );
+            })()}
 
             {viewMode === "case" && activeCase && details && (
               <>

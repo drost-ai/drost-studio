@@ -46,7 +46,7 @@ import {
 
 export type DockPage = "source" | "activity" | "session";
 export const dockWidth = (n: number) =>
-  Math.max(310, Math.min(500, Math.round(n)));
+  Math.max(276, Math.min(480, Math.round(n)));
 type Props = {
   c: CaseDetail;
   page: DockPage;
@@ -124,8 +124,8 @@ export function FieldDock(props: Props) {
           role="separator"
           aria-label="Resize inspector"
           aria-orientation="vertical"
-          aria-valuemin={310}
-          aria-valuemax={500}
+          aria-valuemin={276}
+          aria-valuemax={480}
           aria-valuenow={width}
           onPointerDown={(e) => {
             handle.current = e.clientX + width;
@@ -135,7 +135,7 @@ export function FieldDock(props: Props) {
             if (e.currentTarget.hasPointerCapture(e.pointerId))
               resize(dockWidth(handle.current - e.clientX));
           }}
-          onDoubleClick={() => resize(354)}
+          onDoubleClick={() => resize(300)}
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
               e.preventDefault();

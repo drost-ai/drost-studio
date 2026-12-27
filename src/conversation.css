@@ -6,9 +6,9 @@
 /* Keep the shell's theme, reading width, size and font preferences. */
 .thread.drost-chat {
   font-size: var(--studio-message-size, 14px);
-  line-height: 1.62;
-  letter-spacing: -0.006em;
-  color: #e2e5ec;
+  line-height: 1.625;
+  letter-spacing: 0;
+  color: rgba(242, 244, 248, 0.9);
 }
 :is(.drost-chat, .drost-compose) :is(.code, code, pre, kbd) {
   letter-spacing: 0;
@@ -40,14 +40,14 @@
 }
 .drost-chat .question {
   max-width: min(82%, 60ch);
-  font-size: 13.5px;
-  line-height: 1.45;
-  background: #16181e;
+  font-size: 14px;
+  line-height: 1.48;
+  background: #171a20;
   border: 1px solid rgba(255, 255, 255, 0.045);
   border-radius: 16px;
   padding: 8px 14px;
   margin-bottom: 0;
-  color: #f0f2f6;
+  color: #f2f4f8;
 }
 .drost-chat .question p,
 .drost-chat .question .drost-md > :first-child {
@@ -509,13 +509,14 @@
   overflow-wrap: anywhere;
   min-width: 0;
   font-size: 14px;
-  line-height: 1.62;
-  color: #e2e5ec;
+  line-height: 1.625;
+  letter-spacing: 0;
+  color: rgba(242, 244, 248, 0.9);
 }
 .drost-chat .question .drost-md,
 .drost-compose .dc-preview .drost-md {
   margin-top: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.48;
 }
 .answer.drost-md > :first-child {
@@ -536,20 +537,21 @@
   padding-left: 1.25rem;
 }
 .answer.drost-md li + li {
-  margin-top: 0.28rem;
+  margin-top: 0.25rem;
 }
 .answer.drost-md li::marker {
-  color: #7c8391;
+  color: #8b919e;
 }
-.answer.drost-md strong {
-  font-weight: 650;
-  color: #f6f7fa;
+.answer.drost-md strong,
+.answer.drost-md b {
+  font-weight: 700;
+  color: #f4f5f8;
 }
 .answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
   font: 600 1rem/1.3 var(--sans);
-  letter-spacing: -0.018em;
-  color: #f6f7fa;
-  margin: 1.3rem 0 0.5rem;
+  letter-spacing: -0.015em;
+  color: #f4f5f8;
+  margin: 1.25rem 0 0.5rem;
 }
 .answer.drost-md h1 {
   font-size: 1.25rem;
@@ -574,21 +576,21 @@
 }
 .answer.drost-md .md-url {
   color: #38dce2;
-  font-size: 0.95em;
+  font-size: 0.96em;
 }
 .answer.drost-md :not(pre) > code {
-  font: 0.85em/1.45 var(--mono);
-  padding: 0.11em 0.36em;
-  background: rgba(242, 244, 248, 0.09);
+  font: 450 0.85em/1.45 var(--mono);
+  padding: 0.12em 0.38em;
+  background: #202125;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: #eceff4;
+  color: #eceef2;
   white-space: pre-wrap;
 }
 .answer.drost-md .snippet {
   margin-block: 0.8em;
-  background: #0d0f14;
-  border: 1px solid rgba(255, 255, 255, 0.065);
+  background: #121418;
+  border: 1px solid rgba(255, 255, 255, 0.068);
   border-radius: 8px;
 }
 .answer.drost-md .snippet .split {
@@ -759,11 +761,11 @@
 }
 .drost-compose .composer {
   position: relative;
-  background: rgba(17, 19, 24, 0.84);
+  background: rgba(17, 19, 23, 0.88);
   backdrop-filter: blur(16px) saturate(1.1);
   -webkit-backdrop-filter: blur(16px) saturate(1.1);
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.068);
+  border: 1px solid rgba(255, 255, 255, 0.072);
   box-shadow:
     inset 0 1px rgba(255, 255, 255, 0.03),
     0 14px 32px -18px rgba(0, 0, 0, 0.82);
@@ -782,10 +784,10 @@
   field-sizing: content;
   min-height: 46px;
   max-height: min(160px, 24dvh);
-  padding: 12px 15px 6px;
-  font-size: 13.5px;
+  padding: 13px 16px 6px;
+  font-size: 14px;
   line-height: 1.55;
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
   caret-color: var(--accent);
   overflow-wrap: anywhere;
 }

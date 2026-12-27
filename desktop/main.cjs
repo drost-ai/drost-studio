@@ -25,7 +25,7 @@ function display() {
     minWidth: 720,
     minHeight: 520,
     show: false,
-    backgroundColor: "#07080a",
+    backgroundColor: "#0b0b0d",
     ...(mac
       ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 19 } }
       : {}),

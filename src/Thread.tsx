@@ -1400,9 +1400,10 @@ export function Composer({
       );
       return false;
     }
+    nextCursor.current = offset + added.length;
     change({ ...before, text: next });
     setPreview(false);
-    focus(offset + added.length);
+    focus();
     return true;
   }
   useEffect(() => {

@@ -32,8 +32,9 @@ export function IconButton({
 export function Logo() {
   return (
     <span className="brand">
-      <img src="./hex.svg" width={19} height={19} alt="" />
-      Drost Studio
+      <img src="./hex.svg" width={16} height={16} alt="" />
+      <span className="brand-primary">Drost</span>
+      <span className="brand-secondary">Studio</span>
     </span>
   );
 }

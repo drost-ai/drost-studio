@@ -122,6 +122,7 @@
   border-right-color: var(--line);
 }
 :root[data-studio-color="light"] .rail .mast .brand,
+:root[data-studio-color="light"] .rail .mast .brand-primary,
 :root[data-studio-color="light"] .rail .session-top strong,
 :root[data-studio-color="light"] .top .heading,
 :root[data-studio-color="light"] .hero-headline,
@@ -129,8 +130,13 @@
 :root[data-studio-color="light"] .thread.drost-chat,
 :root[data-studio-color="light"] .answer.drost-md,
 :root[data-studio-color="light"] .answer.drost-md strong,
+:root[data-studio-color="light"] .answer.drost-md b,
 :root[data-studio-color="light"] .answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
   color: var(--ink);
+}
+:root[data-studio-color="light"] .rail .mast .brand-secondary,
+:root[data-studio-color="light"] .setup-env-row {
+  color: var(--muted);
 }
 :root[data-studio-color="light"] .rail .rail-modes button {
   background: rgba(255, 255, 255, 0.65);

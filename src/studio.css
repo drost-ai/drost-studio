@@ -5,20 +5,23 @@
   --side: var(--color-surface);
   --card: var(--color-surface-elevated);
   --ink: var(--color-foreground);
-  --muted: #8d93a0;
-  --quiet: #686e7a;
+  --muted: #8e94a0;
+  --quiet: #6e7481;
   --accent: var(--color-accent);
-  --line: rgba(255, 255, 255, 0.058);
-  --edge: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.066);
+  --edge: rgba(255, 255, 255, 0.1);
   --hover: rgba(255, 255, 255, 0.045);
-  --bubble: #16181e;
+  --bubble: #171a20;
   --bar: 52px;
-  --gutter: clamp(18px, 2.4vw, 32px);
+  --gutter: clamp(20px, 2.5vw, 36px);
+}
+html {
+  font-size: 16px;
 }
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: #424851 transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.34) transparent;
 }
 body,
 h1,
@@ -27,10 +30,10 @@ p {
   margin: 0;
 }
 body {
-  font: 13.5px/1.55 var(--sans);
+  font: 400 14px/1.5 var(--sans);
   color: var(--ink);
   background: var(--paper);
-  letter-spacing: -0.008em;
+  letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -521,9 +524,12 @@ main {
   flex: 1;
   min-height: 0;
 }
+.app:not(.overlay) .stage:has(> .fd) :is(.timeline, .composer-wrap.drost-compose) {
+  padding-right: max(var(--gutter), var(--fd-reserve, 0px));
+}
 .lane {
   margin: auto;
-  max-width: 45rem;
+  max-width: 46rem;
   width: 100%;
 }
 .thread {
