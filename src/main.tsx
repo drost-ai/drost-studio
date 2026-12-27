@@ -4,13 +4,13 @@ import {
   ChevronDown,
   ArrowLeft,
   ArrowRight,
-  Activity,
   Bell,
-  BookOpen,
+  FileText,
   FolderOpen,
   Laptop,
   Lock,
   Minimize2,
+  PanelBottom,
   Plus,
   Server,
   X,
@@ -74,8 +74,8 @@ const message = (err: unknown) =>
   describeError(err) || "The operation could not be completed.";
 
 const mac = new URLSearchParams(location.search).get("chrome") === "mac";
-const RAIL_MIN = 304;
-const RAIL_DEFAULT = 312;
+const RAIL_MIN = 310;
+const RAIL_DEFAULT = 316;
 const RAIL_MAX = 440;
 const RAIL_COLLAPSE_THRESHOLD = 140;
 const clamp = (n: number) => Math.max(RAIL_MIN, Math.min(n, RAIL_MAX));
@@ -166,7 +166,7 @@ function App() {
   const [width, setWidth] = useState(innerWidth);
   const [rail, setRail] = useState(innerWidth >= 840);
   const [inspectorWidth, resizeDock] = useState(() =>
-    dockWidth(Number(localStorage.getItem("drost.inspectorWidth.v2")) || 300),
+    dockWidth(Number(localStorage.getItem("drost.inspectorWidth.v2")) || 280),
   );
   useEffect(() => {
     localStorage.setItem("drost.inspectorWidth.v2", String(inspectorWidth));
@@ -196,6 +196,25 @@ function App() {
   const shownWidth = overlay
     ? Math.min(available - 20, inspectorWidth)
     : Math.min(available - 496, inspectorWidth);
+  const chatInsetEnd = (() => {
+    if (narrow || overlay) return 0;
+    const pad = 48;
+    const maxChat = 768;
+    const cardOpen =
+      details && (viewMode === "setup" || Boolean(activeCase));
+    const cardW = viewMode === "setup" ? 280 : shownWidth;
+    const centeredW = Math.max(0, Math.min(maxChat, available - pad * 2));
+    const laneRight = cardOpen
+      ? available - cardW - 12 - 32
+      : available - pad;
+    const normalW = Math.max(0, Math.min(centeredW, laneRight - pad));
+    const centerLeft = (available - normalW) / 2;
+    const normalLeft = Math.max(
+      pad,
+      Math.min(centerLeft, laneRight - normalW),
+    );
+    return Math.max(0, Math.round(available - normalLeft * 2 - normalW));
+  })();
   const openDock = (next: DockPage) => {
     if (!activeCase || viewMode !== "case") return;
     if (narrow) setRail(false);
@@ -1036,13 +1055,13 @@ function App() {
                           ? "Workspace files"
                           : "Review evidence"
                       }
-                      icon={BookOpen}
+                      icon={FileText}
                       action={() => openReview()}
                     />
                   )}
                   <IconButton
                     label="Agent activity"
-                    icon={Activity}
+                    icon={PanelBottom}
                     active={details && dockPage === "activity"}
                     action={actions.activity}
                   />
@@ -1108,10 +1127,7 @@ function App() {
             className="stage"
             style={
               {
-                "--fd-reserve":
-                  viewMode === "case" && details && !overlay
-                    ? `${shownWidth + 28}px`
-                    : "0px",
+                "--chat-inset-end": `${chatInsetEnd}px`,
               } as React.CSSProperties
             }
           >
@@ -1384,18 +1400,18 @@ function App() {
                       className="setup-env-row"
                       onClick={() => openSettings("machines")}
                     >
-                      {remote ? <Server size={14} /> : <Laptop size={14} />}
+                      {remote ? <Server size={15} /> : <Laptop size={15} />}
                       <span className="truncate">
                         {curMachine?.label || "Local Machine"}
                         {boot.cases.length ? ` (${boot.cases.length})` : ""}
                       </span>
                     </button>
                     <div className="setup-env-row">
-                      <FolderOpen size={14} />
+                      <FolderOpen size={15} />
                       <span className="truncate">{folderLabel}</span>
                     </div>
                     <div className="setup-env-row">
-                      <Lock size={14} />
+                      <Lock size={15} />
                       <span className="truncate">
                         {effDraft.permissionMode === "bypassPermissions"
                           ? "Full autonomy"
@@ -1409,12 +1425,12 @@ function App() {
                       className="setup-env-row"
                       onClick={() => openSettings("machines")}
                     >
-                      <Plus size={14} />
+                      <Plus size={15} />
                       <span className="truncate">Manage SSH machines</span>
                     </button>
                     <div className="setup-env-sep" />
                     <div className="setup-env-row">
-                      <DrostModeMark mode={effDraft.mode} size={13} />
+                      <DrostModeMark mode={effDraft.mode} size={14} />
                       <span className="truncate">{effDraft.mode} Agent</span>
                       <small>ACP v1</small>
                     </div>

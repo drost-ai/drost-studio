@@ -331,6 +331,10 @@ export function TurnScrubber({
     }
   };
 
+  const hoveredIdx = hoveredId
+    ? runs.findIndex((r) => r.id === hoveredId)
+    : -1;
+
   return (
     <nav
       className="turn-scrubber"
@@ -340,6 +344,8 @@ export function TurnScrubber({
       {runs.map((run, idx) => {
         const isCurrent = run.id === activeId;
         const isHovered = run.id === hoveredId;
+        const dist =
+          hoveredIdx < 0 ? undefined : String(Math.min(3, Math.abs(idx - hoveredIdx)));
         const promptTitle =
           run.question?.trim() || `Turn ${idx + 1}`;
         const rawAnswer =
@@ -357,6 +363,8 @@ export function TurnScrubber({
             <button
               type="button"
               className={`turn-scrub-tick ${isCurrent ? "active" : ""}`}
+              data-in-view={isCurrent ? "true" : undefined}
+              data-dist={dist}
               aria-label={`Jump to prompt ${idx + 1}: ${promptTitle.slice(0, 60)}`}
               aria-current={isCurrent ? "step" : undefined}
               onMouseEnter={() => setHoveredId(run.id)}

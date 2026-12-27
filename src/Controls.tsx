@@ -260,6 +260,107 @@ export function CopyText({
 }
 
 type DraftProps = { text: string; onClickRef?: (ref: string) => void };
+type FileChipKind = "ts" | "js" | "md" | "agent" | "rs" | "css" | "data" | "file";
+
+const FILE_CHIP_RE =
+  /^(?:[\w.@/-]+\/)?([\w.-]+\.(?:tsx|ts|jsx|js|mjs|cjs|md|mdx|json|css|scss|html|rs|toml|ya?ml|py|sh|zsh|go|sql|sqlite|txt|conf|lock)|Dockerfile|Makefile)$/i;
+
+function classifyFileChip(raw: string): FileChipKind | null {
+  if (
+    raw.length > 96 ||
+    raw.includes(" ") ||
+    raw.includes("://") ||
+    raw.startsWith("-") ||
+    raw.endsWith("/")
+  )
+    return null;
+  const m = raw.match(FILE_CHIP_RE);
+  if (!m) return null;
+  const base = m[1].toLowerCase();
+  if (base === "agents.md" || base === "claude.md") return "agent";
+  const ext = base.includes(".") ? base.split(".").pop() || "" : base;
+  if (ext === "ts" || ext === "tsx") return "ts";
+  if (ext === "js" || ext === "jsx" || ext === "mjs" || ext === "cjs")
+    return "js";
+  if (ext === "md" || ext === "mdx") return "md";
+  if (ext === "rs" || ext === "toml") return "rs";
+  if (ext === "css" || ext === "scss" || ext === "html") return "css";
+  if (
+    ext === "json" ||
+    ext === "yaml" ||
+    ext === "yml" ||
+    ext === "sql" ||
+    ext === "sqlite"
+  )
+    return "data";
+  return "file";
+}
+
+function FileChipIcon({ kind }: { kind: FileChipKind }) {
+  if (kind === "md") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M2 11.5V4.5L5 8l3-3.5v7M12.2 4.5v6.5m0 0L9.8 8.7m2.4 2.3 2.4-2.3"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (kind === "agent") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+        <path
+          d="M8 5.2v3.2m0 2.4h.01"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (kind === "ts" || kind === "js") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect
+          x="2"
+          y="2"
+          width="12"
+          height="12"
+          rx="2.6"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M5.5 6.4h5M8 6.4v4.6"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M4.2 2.2h5.2L12.5 5.3v8.5H4.2a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1Z"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.2 2.3v3.1h3.1"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 // Only emit React text and known elements. Links/images stay inert: no navigation,
 // file URLs, remote requests, HTML, or styles controlled by model output.
@@ -278,7 +379,19 @@ function inline(
       match;
     const key = match.index;
     if (key > end) nodes.push(text.slice(end, key));
-    if (code) nodes.push(<code key={key}>{code}</code>);
+    if (code) {
+      const fileKind = classifyFileChip(code);
+      nodes.push(
+        fileKind ? (
+          <code key={key} className="md-file-chip" data-file-kind={fileKind}>
+            <FileChipIcon kind={fileKind} />
+            {code}
+          </code>
+        ) : (
+          <code key={key}>{code}</code>
+        ),
+      );
+    }
     else if (ref)
       nodes.push(
         onClickRef ? (

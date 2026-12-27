@@ -21,7 +21,7 @@
 
 .setup.hero-setup {
   width: 100%;
-  max-width: 46rem;
+  max-width: 48rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -463,7 +463,7 @@
   outline: none;
 }
 .hero-composer > textarea::placeholder {
-  color: #6b7280;
+  color: #7c828f;
 }
 .hero-composer-bar {
   display: flex;
@@ -486,7 +486,9 @@
   height: 28px;
   padding: 0 9px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #d6dbe4;
   background: transparent;
   border: 1px solid transparent;
 }
@@ -513,11 +515,11 @@
 }
 
 .hero-send-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  background: #232730;
-  color: #eef1f6;
+  background: #272b34;
+  color: #f2f4f8;
   flex: none;
 }
 .hero-send-btn:hover:not(:disabled) {
@@ -525,8 +527,8 @@
   color: #041214;
 }
 .hero-send-btn:disabled {
-  background: #1b1e25;
-  color: #636976;
+  background: #22252d;
+  color: #b4bac5;
   opacity: 1;
 }
 
@@ -579,6 +581,10 @@
   background: transparent;
   border: 0;
   outline: none;
+}
+.hero-folder-input-pill input::-webkit-calendar-picker-indicator {
+  display: none !important;
+  opacity: 0;
 }
 .hero-folder-input-pill input::placeholder {
   color: #7d8592;

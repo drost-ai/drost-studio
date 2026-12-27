@@ -196,7 +196,7 @@ kbd {
   color: var(--ink);
 }
 .mac .mast {
-  padding-left: 84px;
+  padding-left: 88px;
 }
 .mac .mast .icon {
   display: none;
@@ -206,7 +206,7 @@ kbd {
 }
 .mac:not(.rail-open) .top,
 .mac.narrow .top {
-  padding-left: 84px;
+  padding-left: 88px;
 }
 /* Session rail */
 .rail {
@@ -447,7 +447,7 @@ main {
   position: relative;
 }
 .stage main:has(> .composer-wrap) > .timeline {
-  padding-bottom: 132px;
+  padding-bottom: 116px;
   -webkit-mask-image:
     linear-gradient(
       to bottom,
@@ -524,12 +524,13 @@ main {
   flex: 1;
   min-height: 0;
 }
-.app:not(.overlay) .stage:has(> .fd) :is(.timeline, .composer-wrap.drost-compose) {
-  padding-right: max(var(--gutter), var(--fd-reserve, 0px));
+.app:not(.narrow):not(.overlay) :is(.timeline, .composer-wrap.drost-compose) {
+  padding-left: 48px;
+  padding-right: calc(48px + var(--chat-inset-end, 0px));
 }
 .lane {
-  margin: auto;
-  max-width: 46rem;
+  margin-inline: auto;
+  max-width: 48rem;
   width: 100%;
 }
 .thread {

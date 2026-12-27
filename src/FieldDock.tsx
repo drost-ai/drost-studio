@@ -15,12 +15,15 @@ import {
   Circle,
   CircleDot,
   FileText,
+  Folder,
   FolderOpen,
   GitBranch,
   History,
+  Laptop,
   ListChecks,
   LockKeyhole,
   Search,
+  Server,
   X,
 } from "lucide-react";
 import type {
@@ -46,7 +49,7 @@ import {
 
 export type DockPage = "source" | "activity" | "session";
 export const dockWidth = (n: number) =>
-  Math.max(276, Math.min(480, Math.round(n)));
+  Math.max(268, Math.min(480, Math.round(n)));
 type Props = {
   c: CaseDetail;
   page: DockPage;
@@ -124,7 +127,7 @@ export function FieldDock(props: Props) {
           role="separator"
           aria-label="Resize inspector"
           aria-orientation="vertical"
-          aria-valuemin={276}
+          aria-valuemin={268}
           aria-valuemax={480}
           aria-valuenow={width}
           onPointerDown={(e) => {
@@ -135,7 +138,7 @@ export function FieldDock(props: Props) {
             if (e.currentTarget.hasPointerCapture(e.pointerId))
               resize(dockWidth(handle.current - e.clientX));
           }}
-          onDoubleClick={() => resize(300)}
+          onDoubleClick={() => resize(280)}
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
               e.preventDefault();
@@ -564,45 +567,93 @@ function Capture({
 
 function Workspace({ c, files, change }: Props) {
   const folder = c.config.workspacePath || c.sourceLabel;
+  const folderName =
+    folder?.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ||
+    folder ||
+    "Local checkout";
+  const remote = Boolean(c.config.machineId && c.config.machineId !== "local");
+  const machineName = remote
+    ? c.config.machineLabel || c.config.machineId || "Remote VM"
+    : "Local Machine";
   return (
-    <>
-      <section className="fd-block">
-        <div className="fd-kicker">
-          <FolderOpen size={13} />
-          Working folder
-        </div>
-        <h3>{folder?.split("/").at(-1) || folder}</h3>
-        <p>{folder}</p>
-      </section>
-      <section className="fd-block">
-        <div className="fd-kicker">Read-only review</div>
-        {(
-          [
-            ["Files", FolderOpen, "Browse files"],
-            ["Search", Search, "Search workspace"],
-            ["Turns", History, "Files by turn"],
-            ["Git", GitBranch, "Changes and history"],
-          ] as const
-        ).map(([id, Icon, label]) => (
-          <button key={id} className="fd-action" onClick={() => files(id)}>
-            <Icon size={14} />
-            <span>{label}</span>
-            <ArrowUpRight size={13} />
-          </button>
-        ))}
-        <p>
-          Open a view to request access. No files are attached automatically.
-        </p>
-      </section>
-      <section className="fd-block">
-        <button className="fd-action" onClick={() => change("activity")}>
-          <Activity size={14} />
-          Agent activity <span className="grow" />
-          {c.runs.length} turns
+    <div className="fd-details-card">
+      <div className="fd-details-group">
+        <button
+          type="button"
+          className="fd-detail-row"
+          title={`${machineName} · Session details`}
+          onClick={() => change("session")}
+        >
+          {remote ? <Server size={15} /> : <Laptop size={15} />}
+          <span className="truncate">
+            {machineName}
+            {c.runs.length ? ` (${c.runs.length})` : ""}
+          </span>
         </button>
-        <p>{c.runs.at(-1)?.contextNote}</p>
-      </section>
-    </>
+        <button
+          type="button"
+          className="fd-detail-row"
+          title={folder || "Local checkout"}
+          onClick={() => files("Files")}
+        >
+          <Folder size={15} />
+          <span className="truncate">{folderName}</span>
+          <small>{remote ? "SSH" : "Local"}</small>
+        </button>
+        <button
+          type="button"
+          className="fd-detail-row"
+          onClick={() => files("Files")}
+        >
+          <FolderOpen size={15} />
+          <span className="truncate">Browse files</span>
+        </button>
+        <button
+          type="button"
+          className="fd-detail-row"
+          onClick={() => files("Search")}
+        >
+          <Search size={15} />
+          <span className="truncate">Search workspace</span>
+        </button>
+      </div>
+
+      <div className="fd-details-sep" />
+
+      <div className="fd-details-group">
+        <button
+          type="button"
+          className="fd-detail-row"
+          onClick={() => files("Git")}
+        >
+          <GitBranch size={15} />
+          <span className="truncate">Changes and history</span>
+        </button>
+        <button
+          type="button"
+          className="fd-detail-row"
+          onClick={() => files("Turns")}
+        >
+          <History size={15} />
+          <span className="truncate">Files by turn</span>
+        </button>
+        <button
+          type="button"
+          className="fd-detail-row"
+          onClick={() => change("activity")}
+        >
+          <Activity size={15} />
+          <span className="truncate">Agent activity</span>
+          <small>
+            {c.runs.length} {c.runs.length === 1 ? "turn" : "turns"}
+          </small>
+        </button>
+        <p className="fd-details-note">
+          {c.runs.at(-1)?.contextNote ||
+            "Read-only review opens on demand. No files are attached automatically."}
+        </p>
+      </div>
+    </div>
   );
 }
 

@@ -280,7 +280,7 @@ try {
 
   const railHandle = p.getByRole("separator", { name: "Resize sidebar" });
   await railHandle.press("ArrowLeft");
-  assert.equal(await railHandle.getAttribute("aria-valuenow"), "304");
+  assert.equal(await railHandle.getAttribute("aria-valuenow"), "310");
   await fits(".rail,.rail .mast,.rail .find,.rail-modes");
   await size(800, 620);
   await p.locator(".app.narrow").waitFor();
@@ -582,7 +582,7 @@ try {
   await dock.waitFor();
   const handle = p.getByRole("separator", { name: "Resize inspector" });
   await handle.press("ArrowLeft");
-  assert.equal(await handle.getAttribute("aria-valuenow"), "312");
+  assert.equal(await handle.getAttribute("aria-valuenow"), "292");
   await size(800, 620);
   await p.locator(".app.narrow").waitFor();
   await cite("E2#129").click();
@@ -622,7 +622,7 @@ try {
     await p
       .getByRole("separator", { name: "Resize inspector" })
       .getAttribute("aria-valuenow"),
-    "312",
+    "292",
   );
   await button("Reports", dock).click();
   assert.ok(

@@ -41,7 +41,7 @@ import {
   Mail,
   MailOpen,
   MessageSquarePlus,
-  PanelLeft,
+  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
@@ -570,9 +570,9 @@ function SessionLabel({
       <span className="sub" id={`session-detail-${c.id}`}>
         {c.unread && <span className="nav-sr-only">Unread</span>}
         {isRemote ? (
-          <Server size={11} className="session-host-icon teal" />
+          <Server size={12} className="session-host-icon teal" />
         ) : (
-          <Laptop size={11} className="session-host-icon" />
+          <Laptop size={12} className="session-host-icon" />
         )}
         {status ? (
           <span
@@ -596,7 +596,7 @@ function SessionLabel({
         {c.mode !== "Coding" && (
           <small className="code">E{c.currentRevision}</small>
         )}
-        <DrostModeMark mode={c.mode} size={12} />
+        <DrostModeMark mode={c.mode} size={13} />
       </span>
     </>
   );
@@ -1448,7 +1448,7 @@ export function Sidebar({
       }}
     >
       <header className="mast">
-        <IconButton label="Hide sidebar" icon={PanelLeft} action={hide} />
+        <IconButton label="Hide sidebar" icon={PanelLeftClose} action={hide} />
         <Logo />
         {onBack && onForward && (
           <div className="rail-history">
@@ -1766,7 +1766,7 @@ export function Sidebar({
             className={`icon ${onSettingsPage ? "lit active-foot" : ""}`}
             onClick={openSettings}
           >
-            <Settings size={14} />
+            <Settings size={15.5} />
             {!hasLiveProvider && (
               <span
                 className="setup-dot"
@@ -1784,7 +1784,7 @@ export function Sidebar({
               setProjectDraft("");
             }}
           >
-            <FolderPlus size={14} />
+            <FolderPlus size={15.5} />
           </button>
           <button
             type="button"
@@ -1795,7 +1795,7 @@ export function Sidebar({
             title="Saved views"
             onClick={viewsMenu}
           >
-            <Bookmark size={14} />
+            <Bookmark size={15.5} />
           </button>
           <button
             type="button"
@@ -1806,7 +1806,7 @@ export function Sidebar({
             }
             onClick={onPalette}
           >
-            <Command size={14} />
+            <Command size={15.5} />
           </button>
         </div>
       </footer>
