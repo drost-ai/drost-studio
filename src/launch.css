@@ -1,0 +1,664 @@
+/* The timeline is the one scroll surface for both setup and its optional guide. */
+.timeline:has(> .launch) {
+  container: drost-launch / inline-size;
+  --launch-width: 904px;
+  padding-block: clamp(8px, 12dvh - 66px, 72px) 12px;
+}
+.setup.launch,
+.launch-welcome {
+  max-width: var(--launch-width);
+  margin: 0 auto;
+  padding: 0;
+}
+.setup.launch {
+  --space: clamp(8px, 3dvh - 11px, 16px);
+  --control: calc(24px + var(--space));
+  --field: color-mix(in srgb, var(--card) 65%, var(--paper));
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.launch-header,
+.launch-footer,
+.launch-welcome,
+.launch-welcome summary {
+  display: flex;
+  align-items: center;
+}
+.launch-header {
+  min-height: var(--control);
+  justify-content: space-between;
+  margin-bottom: calc(1.25 * var(--space));
+}
+.launch .launch-header h1 {
+  font: 680 clamp(26px, 4dvh, 35px)/1.1 var(--font-display);
+  font-stretch: 106%;
+  letter-spacing: -0.045em;
+}
+.launch-header h1::after {
+  content: "";
+  display: inline-block;
+  width: 0.19em;
+  height: 0.19em;
+  background: var(--accent);
+  margin-left: 0.1em;
+}
+
+/* In the empty workspace Welcome and Setup are siblings. Let the heading
+   flow beside the collapsed help, never under an open guide. */
+.launch-welcome {
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.launch-welcome details {
+  flex: 1;
+  min-width: 155px;
+}
+.launch-welcome summary,
+.launch-welcome button {
+  min-height: 30px;
+  gap: 5px;
+  cursor: pointer;
+}
+.launch-welcome summary {
+  width: fit-content;
+  list-style: none;
+}
+.launch-welcome summary:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.launch-welcome summary:hover,
+.launch-welcome details[open] summary {
+  color: var(--ink);
+}
+.launch-welcome details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.launch-welcome button:not(.icon) {
+  color: var(--accent);
+  padding-inline: 6px;
+}
+.launch-welcome:has([open]) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+@container drost-launch (min-width: 600px) {
+  .launch-welcome:not(:has([open])) {
+    float: right;
+    margin: 0 max(0px, (100% - var(--launch-width)) / 2) 0 0;
+    min-height: clamp(32px, 3dvh + 13px, 40px);
+    align-items: center;
+  }
+}
+
+/* One instrument strip. The cyan index stays consistent across disciplines. */
+.launch-agents,
+.launch-assets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.launch-agents {
+  clear: both;
+  margin-bottom: calc(1.15 * var(--space));
+  background: var(--side);
+  border-block: 1px solid var(--edge);
+}
+
+/* Execution host selector strip (Local Machine + Remote SSH VMs) */
+.launch-machines {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: calc(1.6 * var(--space));
+  background: color-mix(in srgb, var(--side) 78%, var(--paper));
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  min-width: 0;
+}
+.launch-machines-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 570 10.5px/14px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-right: 4px;
+  flex: none;
+}
+.launch-machine-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.machine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 310px;
+  white-space: nowrap;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+.machine-pill:hover {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+.machine-pill.active {
+  color: var(--ink);
+  font-weight: 560;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--card));
+}
+.machine-pill small {
+  flex: none;
+  white-space: nowrap;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--paper) 65%, transparent);
+  color: var(--muted);
+}
+.machine-pill.machine-add {
+  border-style: dashed;
+  color: var(--accent);
+  background: transparent;
+}
+.machine-pill.machine-add:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.machine-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--quiet);
+}
+.machine-dot.connected {
+  background: var(--color-verified, #65d69a);
+  box-shadow: 0 0 6px color-mix(in srgb, #65d69a 55%, transparent);
+}
+.machine-dot.unreachable {
+  background: var(--color-danger, #f25f5c);
+}
+.launch-exec-box {
+  margin-top: calc(var(--space) + 2px);
+  padding-top: calc(var(--space));
+  border-top: 1px solid var(--line);
+}
+.launch-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.relay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 540 11px/16px var(--mono);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.launch-agents button {
+  min-height: calc(38px + 4 * var(--space));
+  justify-content: space-between;
+  padding: 6px clamp(10px, 1.6cqi, 18px);
+  border-radius: 0;
+  gap: 4px;
+}
+.launch-agents button + button {
+  border-left: 1px solid var(--edge);
+}
+.launch-agents button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+  box-shadow: inset 0 -2px var(--accent);
+}
+.launch-agents button:focus-visible {
+  outline-offset: -2px;
+}
+.launch-agents strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 630 clamp(15px, 2cqi, 18px)/1.3 var(--font-display);
+  letter-spacing: -0.022em;
+}
+.launch-agents strong::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--quiet);
+}
+.launch-agents [aria-pressed="true"] strong::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.launch-agents small {
+  display: block;
+  font-size: clamp(11px, 1.5cqi, 12px);
+  margin-top: 4px;
+}
+.launch-agents .launch-diagram {
+  width: min(40%, 120px);
+  stroke-width: 1.3;
+  opacity: 0.72;
+}
+.launch-agents :is([aria-pressed="true"], button:hover) .launch-diagram {
+  opacity: 1;
+}
+.launch-nodes {
+  fill: var(--side);
+}
+
+/* Scope first, execution settings alongside it. */
+.launch-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr);
+  gap: clamp(24px, 5cqi, 52px);
+}
+.launch-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font: 570 10.5px/14px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 0 0 calc(var(--space) + 2px);
+}
+.launch-body h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--edge);
+}
+.setup.launch .launch-settings {
+  margin: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.launch-settings.fields > * + * {
+  border-top: none;
+}
+.launch-assets {
+  gap: 3px;
+  margin-bottom: 4px;
+  padding: 2px;
+  background: var(--side);
+  border-radius: 5px;
+}
+.launch-assets button {
+  min-height: calc(var(--control) - 5px);
+  color: var(--muted);
+  border-radius: 4px;
+  font-size: 12.5px;
+}
+.launch-assets button[aria-pressed="true"] {
+  font-weight: 550;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.launch-assets [aria-pressed="true"] svg {
+  color: var(--accent);
+}
+.launch .select {
+  gap: 7px;
+  min-height: var(--control);
+  font-size: 12.5px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+.launch .select > span {
+  flex: none;
+}
+.launch .select > :is(select, input) {
+  flex: 1;
+  max-width: none;
+  text-align: right;
+  color: var(--ink);
+  padding: 4px 0;
+  min-height: calc(var(--control) - 2px);
+}
+.launch .select select {
+  padding-right: 21px;
+  margin-right: -21px;
+  font-weight: 480;
+}
+.launch .select .launch-input {
+  background: var(--field);
+  padding-inline: 8px;
+  min-height: calc(var(--control) - 6px);
+  border-radius: 4px;
+  text-align: left;
+  font-size: 12px;
+}
+.launch .launch-toggle {
+  justify-content: space-between;
+}
+.launch-toggle [role="switch"][aria-checked] {
+  width: 29px;
+  height: 17px;
+  background: color-mix(in srgb, var(--muted) 48%, var(--card));
+  padding: 3px;
+  flex: none;
+}
+.launch .launch-toggle [role="switch"][aria-checked="true"] {
+  background: var(--accent);
+}
+.launch-toggle [role="switch"][aria-checked] i {
+  width: 11px;
+  height: 11px;
+}
+.launch .launch-text,
+.launch .launch-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.launch .launch-text {
+  margin-top: var(--space);
+}
+.launch .launch-setting + .launch-setting,
+.launch .setup-project-defaults {
+  margin-top: calc(var(--space) + 2px);
+}
+.launch .setup-project-defaults {
+  padding: 5px 8px;
+  border-radius: 4px;
+  margin-bottom: var(--space);
+}
+.launch-setting > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.launch-text small,
+.launch-setting > span:first-child small {
+  font-size: 11px;
+  color: var(--quiet);
+  margin-left: 4px;
+}
+.launch .launch-link {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 510;
+  gap: 4px;
+  border-radius: 3px;
+}
+.setup.launch
+  :where(
+    .launch-setting > input,
+    .launch-folder input,
+    .inline-proj input,
+    .launch-choice select,
+    .setup-textarea,
+    .mp-trigger
+  ) {
+  min-height: var(--control);
+  width: 100%;
+  padding: 5px 10px;
+  font-size: 13px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+}
+.launch .setup-textarea {
+  resize: vertical;
+  line-height: 18px;
+  padding-block: calc(var(--space) - 4px);
+  min-height: 44px;
+}
+.launch :is(input, select, textarea):focus,
+.launch .mp-trigger.open {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+.launch :is(.launch-setting select, .mp-trigger):hover {
+  border-color: var(--edge);
+}
+.launch-choice {
+  position: relative;
+  min-width: 0;
+}
+.launch .launch-choice select {
+  appearance: none;
+  text-overflow: ellipsis;
+  padding-right: 28px;
+}
+.launch-choice > svg {
+  position: absolute;
+  top: calc(50% - 7px);
+  right: 9px;
+  pointer-events: none;
+}
+.launch-folder,
+.launch-project,
+.launch-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.launch-project .launch-choice {
+  flex: 1;
+}
+.launch-project .icon {
+  width: var(--control);
+  height: var(--control);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.launch-folder .s-btn {
+  min-height: var(--control);
+  border-radius: 5px;
+  padding: 4px 10px;
+}
+.launch-hint {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space);
+  margin-top: var(--space);
+  color: var(--muted);
+  font-size: 12px;
+  align-items: baseline;
+}
+.launch-hint svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.launch .graph {
+  padding: var(--space) 0 0;
+}
+.launch .bars {
+  height: calc(26px + var(--space));
+  gap: 3px;
+  margin-block: 5px;
+  background: repeating-linear-gradient(
+    to top,
+    var(--line) 0 1px,
+    transparent 1px 15px
+  );
+}
+.launch .bars i {
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+  border-radius: 1px;
+}
+.launch .setup-files {
+  padding: 8px 0 0;
+}
+.launch .file-chip {
+  max-width: min(100%, 220px);
+}
+
+/* Keep the chooser above its trigger, with its list (not the form) scrolling.
+   A viewport anchor can flip if the user has scrolled the trigger to the top. */
+.launch .mp-wrap {
+  max-width: none;
+}
+.launch .mp-trigger {
+  anchor-name: --launch-model;
+  justify-content: flex-start;
+}
+.launch .mp-trigger svg:last-child {
+  margin-left: auto;
+}
+.launch .mp-popover.upward {
+  display: flex;
+  flex-direction: column;
+  width: min(378px, 100cqi);
+  max-height: min(420px, 50dvh - 36px);
+  overflow: auto;
+  border-radius: 7px;
+  overscroll-behavior: contain;
+}
+@supports (position-anchor: --launch-model) {
+  .launch .mp-popover.upward {
+    position: fixed;
+    position-anchor: --launch-model;
+    inset: auto anchor(right) calc(anchor(top) + 8px) auto;
+    position-try-fallbacks: flip-block;
+  }
+}
+.launch .mp-list {
+  min-height: 0;
+  max-height: none;
+}
+.launch .mp-head,
+.launch .mp-consent-actions {
+  flex-wrap: wrap;
+}
+.launch .mp-consent,
+.launch .mp-head,
+.launch .mp-search {
+  flex: none;
+}
+.launch .mp-search input:focus {
+  outline: none;
+}
+.launch .mp-search:focus-within {
+  border-color: var(--accent);
+}
+.launch .code-error {
+  margin: var(--space) 0 0;
+}
+.setup .launch-footer {
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: calc(var(--space) * 1.6);
+  padding-top: calc(var(--space) * 1.3);
+  border-top: 1px solid var(--edge);
+}
+.launch-footer .caption {
+  min-width: 0;
+}
+.launch-footer .primary {
+  flex: none;
+  padding: 7px 16px;
+  min-height: max(34px, var(--control));
+  border-radius: 5px;
+  gap: 14px;
+  color: var(--paper);
+  background: var(--accent);
+}
+.launch .primary:hover:not(:disabled) {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+
+/* Respond to the available workspace, not the window including the rail. */
+@container drost-launch (max-width: 840px) {
+  .launch .launch-choice select,
+  .launch .launch-source select {
+    font-size: 12px;
+  }
+  .launch-body {
+    grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@container drost-launch (max-width: 740px) {
+  .launch-agents .launch-diagram {
+    width: 35%;
+  }
+}
+@container drost-launch (max-width: 654px) {
+  .launch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .launch-agents button {
+    flex-direction: column-reverse;
+    padding: 8px 2px 12px;
+    gap: 5px;
+    text-align: center;
+  }
+  .launch-agents strong {
+    justify-content: center;
+  }
+  .launch-agents .launch-diagram {
+    width: 84px;
+  }
+  .launch-agents small {
+    margin-top: 1px;
+  }
+}
+@container drost-launch (540px < width <= 654px) {
+  .launch-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .launch-settings > :is(h2, .setup-project-defaults, :last-child) {
+    grid-column: 1 / -1;
+  }
+  .launch-settings > .launch-setting:nth-child(3) {
+    margin-top: 0;
+  }
+}
+@container drost-launch (max-width: 540px) {
+  .launch-agents strong {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .launch-welcome details[open] {
+    flex-basis: 100%;
+  }
+  .launch .select > span {
+    flex-shrink: 1;
+  }
+  .launch-folder,
+  .launch-text .split,
+  .launch-footer {
+    flex-wrap: wrap;
+  }
+  .launch-folder input {
+    flex: 1 1 150px;
+  }
+  .launch-footer .primary {
+    margin-left: auto;
+  }
+}

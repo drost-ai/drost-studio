@@ -1,0 +1,607 @@
+/* Imported by Sidebar before studio.css. Keep the shell's width, drag region,
+   Mac traffic-light inset and narrow-window overlay; scope rail overrides here. */
+.rail {
+  --nav-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --nav-current: color-mix(in srgb, var(--accent) 7%, var(--card));
+  --nav-tight: 7px;
+}
+.rail .mast .brand {
+  gap: 7px;
+  font-size: 11.5px;
+  font-stretch: 108%;
+  font-weight: 770;
+  letter-spacing: 0.13em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.rail .mast .brand img {
+  width: 18px;
+  height: 18px;
+  -webkit-user-drag: none;
+}
+.rail .find {
+  padding: 4px 11px 8px;
+  gap: 6px;
+}
+.rail .search {
+  height: 31px;
+  padding: 0 3px 0 8px;
+  gap: 5px;
+  background: color-mix(in srgb, var(--paper) 65%, var(--side));
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.rail .search:hover {
+  border-color: var(--edge);
+}
+.rail .search:focus-within {
+  background: var(--paper);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.rail .search input {
+  flex: 1;
+  font-size: 12.5px;
+  height: 100%;
+  outline: none;
+}
+.rail .search :is(.icon, .nav-command) {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.rail .nav-command kbd {
+  font: 11px/17px var(--mono);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding-inline: 4px;
+  background: var(--side);
+  white-space: nowrap;
+}
+.rail .nav-command:hover kbd {
+  color: var(--ink);
+}
+.rail .nav-new {
+  flex: none;
+  height: 31px;
+  padding-inline: 9px;
+  gap: 6px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+.rail .nav-new svg {
+  color: var(--accent);
+}
+.rail .nav-new[data-active],
+.rail .nav-new:hover {
+  background: var(--nav-current);
+  border-color: color-mix(in srgb, var(--accent) 31%, var(--line));
+}
+
+/* One tab stop, four clear targets; mode hues only mark the small swatches. */
+.rail .rail-modes {
+  display: grid;
+  grid-template-columns: 0.8fr 1fr 1fr 1.1fr;
+  gap: 2px;
+  flex: none;
+  margin: 0 11px 9px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--paper) 70%, var(--side));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.rail .rail-modes button {
+  height: 25px;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 510;
+  letter-spacing: 0;
+  color: var(--muted);
+  border-radius: 5px;
+}
+.rail .rail-modes span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+.rail .rail-modes button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 1px 2px color-mix(in srgb, var(--paper) 65%, transparent);
+  font-weight: 610;
+  color: var(--ink);
+}
+.rail .rail-modes [aria-pressed="true"] span {
+  opacity: 1;
+}
+.rail .rail-modes button:focus-visible {
+  outline-offset: 0;
+}
+
+/* Fixed actions above independently scrollable project and session lists. */
+.rail .rail-projects {
+  padding: 0 8px 6px;
+}
+.rail .rail-section-head {
+  flex: none;
+  min-height: 30px;
+  gap: 2px;
+  padding: 0 3px;
+}
+.rail .rail-section-head .icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.rail .rail-section-head .icon:is(.lit, [aria-pressed="true"]) {
+  background: var(--nav-current);
+  color: var(--accent);
+}
+.rail :is(.section-toggle, .rail-heading) {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-weight: 620;
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+}
+.rail .section-toggle {
+  min-height: 26px;
+  padding-inline: 4px 8px;
+}
+.rail .nav-new-project {
+  width: 100%;
+  min-height: 29px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.rail .new-proj-form {
+  padding: 3px 3px 5px;
+}
+.rail .project-chips {
+  display: block;
+  /* Only expose whole rows at rest. The extra six pixels fit the focus ring. */
+  max-height: calc(round(down, clamp(60px, 18dvh, 150px), 30px) + 6px);
+  padding: 3px;
+  margin: -3px;
+  overscroll-behavior: contain;
+  scroll-padding-block: 3px;
+}
+.rail :is(.nav-project, .nav-row) {
+  position: relative;
+  min-width: 0;
+}
+.rail .proj-chip {
+  display: flex;
+  width: 100%;
+  height: 29px;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  margin-bottom: 1px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 460;
+  color: var(--muted);
+}
+.rail .proj-chip.active {
+  color: var(--ink);
+  background: var(--nav-hover);
+  font-weight: 550;
+}
+.rail .nav-all-projects.active {
+  background: none;
+}
+.rail .proj-chip.active svg {
+  color: var(--accent);
+}
+.rail .proj-chip:hover,
+.rail .nav-row .session:hover {
+  background: var(--nav-hover);
+}
+.rail .nav-project[data-drop] .proj-chip {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--nav-current);
+}
+.rail .rail-session-head {
+  padding: 0 11px 0 17px;
+  margin-top: 6px;
+}
+.rail .nav-views {
+  max-width: 48%;
+  gap: 5px;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 5px;
+}
+.rail .nav-views:is([data-active], [aria-expanded="true"]) {
+  color: var(--accent);
+  background: var(--nav-current);
+}
+.rail .filter-summary {
+  flex: none;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 11.5px;
+  padding: 4px 7px;
+  margin-inline: 10px;
+}
+.rail .filter-summary .grow {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail .sessions {
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+  padding-block: 3px 12px;
+}
+.rail .sessions .empty {
+  padding: 7px 9px;
+  color: var(--quiet);
+  text-align: left;
+}
+.rail .nav-section + .nav-section {
+  margin-top: 5px;
+}
+.rail .nav-section[data-project] .nav-row {
+  margin-left: 9px;
+}
+.rail .nav-section[data-project] .nav-row::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  inset-block: -1px;
+  border-left: 1px solid var(--line);
+}
+.rail .nav-section .group {
+  gap: 6px;
+  height: 28px;
+  padding-inline: 7px 10px;
+  margin-bottom: 1px;
+}
+.rail .group[aria-disabled="true"] {
+  pointer-events: none;
+}
+.rail :is(.group small, .proj-chip small, .nav-row .nav-age) {
+  flex: none;
+  min-width: 21px;
+  text-align: right;
+  color: var(--quiet);
+  opacity: 1;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rail .nav-row + .nav-row {
+  margin-top: 2px;
+}
+.rail .session {
+  gap: 1px;
+  margin: 0;
+  padding: var(--nav-tight) 10px;
+  border-radius: 7px;
+}
+.rail .nav-row .session:is([aria-current], [aria-pressed="true"]) {
+  background: var(--nav-current);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, var(--line));
+}
+.rail .session[aria-current]::before {
+  top: 26%;
+  height: 48%;
+}
+.rail .session-top {
+  gap: 7px;
+}
+.rail .session-top > svg {
+  opacity: 0.85;
+}
+.rail .session-top strong {
+  color: var(--ink);
+  font-weight: 480;
+  font-size: 13px;
+  line-height: 18px;
+}
+.rail .session[aria-current] strong {
+  font-weight: 570;
+}
+.rail .session-top:has(.dot) strong {
+  font-weight: 640;
+}
+.rail .nav-row .sub {
+  padding-left: 21px;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.rail .nav-row .sub .code {
+  color: var(--quiet);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+.rail .nav-status {
+  flex: none;
+  font-weight: 520;
+  color: var(--muted);
+}
+.rail .nav-status[data-state="running"] {
+  color: var(--accent);
+}
+.rail .nav-status[data-state="warning"] {
+  color: var(--color-warning);
+}
+.rail .nav-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:root[data-studio-density="compact"] .rail {
+  --nav-tight: 4px;
+}
+.rail .nav-row[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.rail .nav-row[data-drop="before"]::after {
+  top: -2px;
+}
+.rail .nav-row[data-drop="after"]::after {
+  bottom: -2px;
+}
+
+/* Reserve the trailing slot: revealing actions never reflows text or status. */
+.rail .nav-more {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  right: 7px;
+  top: calc(var(--nav-tight) - 3px);
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 5px;
+}
+.rail .nav-project .nav-more {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.rail :is(.nav-row, .nav-project):is(:hover, :focus-within) .nav-more {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rail .nav-row:is(:hover, :focus-within) .nav-age,
+.rail .nav-project:is(:hover, :focus-within) small {
+  opacity: 0;
+}
+@media (hover: none) {
+  .rail .nav-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .rail .nav-row .nav-age,
+  .rail .nav-project .proj-chip small {
+    opacity: 0;
+  }
+}
+.rail .rail-foot {
+  min-height: var(--bar);
+  padding: 6px 17px 6px 9px;
+  border-top: 1px solid var(--line);
+}
+.rail .rail-foot button {
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  font-weight: 490;
+}
+.rail .rail-foot button.active-foot {
+  background: var(--nav-current);
+  color: var(--accent);
+}
+.rail .rail-foot .code {
+  font: 10.5px/1.5 var(--mono);
+  white-space: nowrap;
+}
+
+.rail .nav-bulk,
+.rail .nav-notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 10px;
+  padding: 2px;
+  color: var(--ink);
+  background: var(--card);
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  font-size: 12px;
+}
+.rail .nav-bulk .grow {
+  justify-content: start;
+  padding: 5px;
+}
+.rail .nav-notice {
+  padding-left: 10px;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.rail .nav-notice .grow {
+  max-height: 5em;
+  overflow: auto;
+}
+.rail .nav-notice[role="alert"],
+.nav-menu .nav-danger,
+.rail .sheet .nav-danger {
+  color: color-mix(in srgb, var(--color-danger) 68%, var(--ink));
+}
+.rail .nav-notice .teal {
+  padding: 5px;
+  font-weight: 560;
+}
+.rail .sheet .nav-message {
+  overflow-wrap: anywhere;
+}
+
+/* Native top-layer menus keep focus inside the menu, even over a narrow rail. */
+dialog.nav-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: min(259px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  box-shadow:
+    0 12px 40px #0009,
+    0 2px 6px #0004;
+}
+dialog.nav-menu::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.nav-menu-title {
+  font-size: 11.5px;
+  font-weight: 540;
+  padding: 5px 9px 7px;
+  color: var(--quiet);
+}
+.nav-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 13px;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.nav-menu button small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.nav-menu button svg:not(.teal) {
+  opacity: 0.75;
+}
+.nav-menu button:focus-visible {
+  outline: 0;
+  background: var(--hover);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.nav-menu button.nav-back {
+  color: var(--muted);
+  font-weight: 550;
+}
+.nav-menu [role="separator"] {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 7px;
+}
+
+/* Palette: stable top edge while asynchronous transcript matches arrive. */
+dialog.nav-palette {
+  width: min(570px, 92vw);
+  max-height: 78dvh;
+  margin: min(13dvh, 124px) auto auto;
+  overflow: hidden;
+}
+dialog.nav-palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+.nav-palette header,
+.nav-palette footer,
+.nav-palette [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.nav-palette header {
+  padding: 12px 12px 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.nav-palette input {
+  color: var(--ink);
+  font-size: 15px;
+}
+.nav-palette input:focus-visible {
+  outline: none;
+}
+.nav-palette header:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.nav-results {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px 7px 7px;
+  scroll-padding-block: 12px;
+}
+.nav-results .rail-subhead {
+  padding-block: 9px 5px;
+}
+.nav-palette [role="option"] {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.nav-palette [role="option"] .grow {
+  color: var(--ink);
+}
+.nav-palette [role="option"] small {
+  display: block;
+}
+.nav-palette [role="option"][aria-selected="true"] {
+  color: var(--accent);
+  background: var(--color-accent-soft);
+}
+.nav-palette [role="status"]:not(:empty) {
+  padding: 24px;
+  text-align: center;
+}
+.nav-palette mark {
+  color: var(--color-accent-strong);
+  background: none;
+  font-weight: 540;
+}
+.nav-palette footer {
+  padding: 9px 17px;
+  border-top: 1px solid var(--line);
+  background: var(--side);
+  font-size: 11.5px;
+}
+.nav-palette kbd {
+  float: none;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.nav-palette footer kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  margin-right: 3px;
+}

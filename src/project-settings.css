@@ -1,0 +1,131 @@
+.project-settings {
+  padding-inline: 5px;
+}
+.project-settings > .project-field {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.project-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.project-field > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+.project-field select {
+  text-overflow: ellipsis;
+}
+.project-field select:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.project-defaults {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.project-modes {
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px;
+}
+.project-modes button {
+  justify-content: flex-start;
+  padding: 10px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.project-modes button[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.project-modes button small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 430;
+  font-size: 11.5px;
+}
+.project-defaults section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px 18px;
+  gap: 13px;
+}
+.project-settings .project-reset {
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-status {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-settings > p {
+  font-size: 12px;
+  margin: 12px 0;
+}
+.project-settings footer {
+  gap: 9px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 12px;
+}
+.project-empty {
+  text-align: center;
+  padding: 20px;
+}
+.project-empty svg {
+  margin: 0 auto 12px;
+}
+.setup-project-defaults {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  padding: 8px 14px;
+  color: var(--accent);
+  background: var(--color-accent-soft);
+  border-radius: 12px 12px 0 0;
+}
+.setup-project-defaults button {
+  padding: 2px 6px;
+}
+@media (max-width: 760px), (max-height: 660px) {
+  .project-defaults {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-modes {
+    flex-direction: row;
+    padding: 5px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .project-modes button {
+    flex: 1;
+    justify-content: center;
+    padding: 6px;
+  }
+  .project-defaults section {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .project-defaults .project-field {
+    grid-template-columns: 135px minmax(0, 1fr);
+    align-items: center;
+  }
+}

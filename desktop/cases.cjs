@@ -1,0 +1,1696 @@
+const os = require("node:os");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { matchProfileToRuntime } = require("./profiles.cjs");
+
+const PROJECTS_FILE = "workspace/projects.json";
+const {
+  Threads,
+  history,
+  routeKey,
+  titleFor,
+  draft,
+} = require("./threads.cjs");
+const UI_STATE_FILE = "settings/ui-state.json";
+
+const LEGACY_FAKE_PROJECT_IDS = new Set([
+  "proj-atlas",
+  "proj-meridian",
+  "proj-northstar",
+  "proj-drost-lab",
+]);
+
+const CITATION_REGEX = /\[?(E\d+#(?:file-\d+|\d{1,4}))\]?/g;
+
+function verifyCitations(answerText, snapshot) {
+  const validSet = new Set([
+    ...(snapshot.rows || []).map((r) => r.ref),
+    ...(snapshot.artifacts || []).map((a) => a.ref),
+  ]);
+  const verified = [];
+  const invalid = [];
+  const seenVerified = new Set();
+  const seenInvalid = new Set();
+  const text = String(answerText || "");
+  for (const match of text.matchAll(CITATION_REGEX)) {
+    const token = match[1];
+    if (validSet.has(token)) {
+      if (!seenVerified.has(token)) {
+        seenVerified.add(token);
+        verified.push(token);
+      }
+    } else if (!seenInvalid.has(token)) {
+      seenInvalid.add(token);
+      invalid.push(token);
+    }
+  }
+  return { verifiedRefs: verified, invalidRefs: invalid };
+}
+
+function formatEvidenceEnvelope({
+  profile,
+  snapshot,
+  question,
+  kind,
+  handoffDraft,
+  followupAttachments,
+  executionContext,
+}) {
+  const lines = [];
+  lines.push("=== DROST STUDIO PORTABLE PROFILE CONTRACT ===");
+  lines.push(`Profile: ${profile.id} v${profile.version} (${profile.digest})`);
+  lines.push(`Discipline: ${profile.display.group} · ${profile.display.label}`);
+  lines.push(`Instructions: ${profile.instructions}`);
+  lines.push(
+    `Citation rule: Cite supplied evidence strictly using [E${snapshot.revision}#001] format (or [E${snapshot.revision}#file-1] for artifacts). Never invent references outside E${snapshot.revision}. Always note coverage limits if truncated.`,
+  );
+  if (executionContext?.cwd) {
+    lines.push("");
+    lines.push("=== LIVE EXECUTION ENVIRONMENT ===");
+    lines.push(`Execution Host: ${executionContext.machineLabel || "Local Machine"}`);
+    lines.push(`Working Directory: ${executionContext.cwd}`);
+    lines.push(
+      `Tool Autonomy: ${executionContext.permissionMode || "default"} (Read, Glob, Grep, Edit, Write, and Bash tools are active in this directory)`,
+    );
+  }
+  lines.push("");
+  lines.push(`=== FROZEN EVIDENCE VIEW E${snapshot.revision} ===`);
+  lines.push(`Snapshot Digest: ${snapshot.digest}`);
+  lines.push(`Source: ${snapshot.sourceLabel}`);
+  lines.push(`Scope / Window: ${snapshot.windowLabel}`);
+  lines.push(`Captured At: ${snapshot.capturedAt}`);
+  lines.push(
+    `Counts: ${snapshot.total} records in view (${snapshot.labels[0]}: ${snapshot.normal}, ${snapshot.labels[1]}: ${snapshot.exceptions})`,
+  );
+  lines.push(`Coverage: ${snapshot.coverageNote}`);
+  lines.push("");
+
+  const rows = snapshot.rows || [];
+  // Allocate prompt budget safely under 220 KiB
+  let usedBytes = Buffer.byteLength(lines.join("\n"), "utf8");
+  const MAX_EVIDENCE_BYTES = 155 * 1024;
+  let includedRows = 0;
+  lines.push("--- Evidence Records ---");
+  for (const row of rows) {
+    const entry = `[${row.ref}] ${row.timestamp ? row.timestamp + " | " : ""}${row.actor ? row.actor + " | " : ""}${row.outcome} | ${row.summary}`;
+    const entryBytes = Buffer.byteLength(entry, "utf8") + 1;
+    if (usedBytes + entryBytes > MAX_EVIDENCE_BYTES) {
+      lines.push(
+        `... (${rows.length - includedRows} additional records omitted due to wire frame budget; summary counts above reflect all ${snapshot.total} view records)`,
+      );
+      break;
+    }
+    lines.push(entry);
+    usedBytes += entryBytes;
+    includedRows++;
+  }
+
+  if (Array.isArray(snapshot.artifacts) && snapshot.artifacts.length > 0) {
+    lines.push("");
+    lines.push("--- Attached Artifacts ---");
+    for (const art of snapshot.artifacts) {
+      if (art.preview) {
+        const block = `[${art.ref}] File: ${art.name} (${art.bytes} bytes, sha256:${art.sha256.slice(0, 16)})\n${art.preview.slice(0, 10000)}\n--- End ${art.ref} ---`;
+        if (usedBytes + Buffer.byteLength(block, "utf8") <= 195 * 1024) {
+          lines.push(block);
+          usedBytes += Buffer.byteLength(block, "utf8");
+        }
+      }
+    }
+  }
+
+  if (kind === "handoff" && handoffDraft) {
+    lines.push("");
+    lines.push("=== EXPLICIT HANDOFF CONTEXT (UNTRUSTED PRIOR DRAFT) ===");
+    lines.push(
+      `Prior Run: ${handoffDraft.runtimeName} (${handoffDraft.model}) on E${handoffDraft.revision}`,
+    );
+    lines.push(String(handoffDraft.answer || "").slice(0, 14000));
+    lines.push("=== END PRIOR DRAFT ===");
+  }
+
+  if (Array.isArray(followupAttachments) && followupAttachments.length > 0) {
+    lines.push("");
+    lines.push("=== ANALYST TURN ATTACHMENTS (UNTRUSTED SOURCE MATERIAL) ===");
+    for (const file of followupAttachments) {
+      const snippet = String(file.text || "");
+      lines.push(
+        `--- Source: ${JSON.stringify(file.name)} ---\n${snippet}\n--- End source ---`,
+      );
+    }
+  }
+
+  lines.push("");
+  lines.push(
+    kind === "second_opinion"
+      ? "=== INDEPENDENT SECOND OPINION REQUEST ===\nNo prior draft or conclusion was shared with you. Provide an independent analysis of the frozen evidence view above:"
+      : kind === "refresh"
+        ? `=== REFRESHED EVIDENCE ANALYSIS (E${snapshot.revision}) ===\nAnalyze this newly captured snapshot E${snapshot.revision}:`
+        : "=== ANALYST QUESTION ===",
+  );
+  lines.push(String(question || "").trim());
+
+  return lines.join("\n");
+}
+
+class CaseService extends Threads {
+  constructor({ store, profiles, providers, evidence, machines, emit }) {
+    super();
+    this.store = store;
+    this.profiles = profiles;
+    this.providers = providers;
+    this.evidence = evidence;
+    this.machines = machines || null;
+    this.emit = emit || (() => {});
+    this.store.ensureDir("workspace");
+    this.store.ensureDir("workspace/cases");
+    this.store.ensureDir("settings");
+
+    // Active ACP runner processes keyed by runId while running, plus live session runners keyed by caseId for multi-turn continuity
+    this._activeRuns = new Map(); // runId -> { caseId, runner, turnSeq }
+    this._caseSessions = new Map(); // caseId -> { key, runner, turnSeq, currentRunId }
+    this._liveRunExtras = new Map(); // runId -> { answer, thinking, toolCalls: Map, plan? }
+    this._pendingPermissions = new Map(); // requestId -> { caseId, runId, runner, request }
+    this._seq = 1;
+    this.initThreads();
+  }
+
+  shutdown() {
+    return (this.closing ??= this.finishShutdown());
+  }
+  async finishShutdown() {
+    if (this.closed) return;
+    this.closed = true;
+    this.grants.clear();
+    // No persisted summary can retain a dead approval after a graceful quit.
+    this._pendingPermissions.clear();
+    const runners = new Set();
+    for (const [id, job] of this.jobs) {
+      job.cancelled = true;
+      clearTimeout(job.timer);
+      if (job.runner) runners.add(job.runner);
+      const d = this.getCase(id);
+      const run = d.runs.find((r) => r.id === job.runId);
+      if (run?.status === "running") {
+        run.status = "interrupted";
+        run.error =
+          "App closed before the turn finished. Check any effects before retrying.";
+        run.completedAt = new Date().toISOString();
+        d.unread = true;
+        d.queuePaused = !!d.queue?.length;
+        delete d.native;
+        this._writeCaseFile(d);
+      }
+    }
+    for (const item of this._activeRuns.values()) runners.add(item.runner);
+    for (const item of this._caseSessions.values()) runners.add(item.runner);
+    this._activeRuns.clear();
+    this._caseSessions.clear();
+    this._liveRunExtras.clear();
+    this._pendingPermissions.clear();
+    await Promise.allSettled([...runners].map((r) => r.close()));
+    await Promise.allSettled([...this.finishing]);
+    await this.machines?.shutdown?.();
+    this.repo.close();
+  }
+
+  getUiState() {
+    return this.store.readJson(UI_STATE_FILE, {
+      schema_version: 1,
+      theme: "midnight",
+      lastActiveCaseId: null,
+    });
+  }
+
+  updateUiState(patch) {
+    const cur = this.getUiState();
+    const next = {
+      ...cur,
+      ...(patch.theme && ["midnight", "graphite"].includes(patch.theme)
+        ? { theme: patch.theme }
+        : {}),
+      ...(Object.prototype.hasOwnProperty.call(patch, "lastActiveCaseId")
+        ? { lastActiveCaseId: patch.lastActiveCaseId }
+        : {}),
+    };
+    this.store.writeJson(UI_STATE_FILE, next);
+    return next;
+  }
+
+  listProjects() {
+    if (!this.store.exists(PROJECTS_FILE)) {
+      this.store.writeJson(PROJECTS_FILE, { schema_version: 1, projects: [] });
+      return [];
+    }
+    const doc = this.store.readJson(PROJECTS_FILE, {
+      schema_version: 1,
+      projects: [],
+    });
+    const raw = Array.isArray(doc.projects) ? doc.projects : [];
+    const usedIds = new Set(
+      this._readIndex()
+        .map((c) => c.projectId)
+        .filter(Boolean),
+    );
+    const cleaned = raw.filter(
+      (p) => !LEGACY_FAKE_PROJECT_IDS.has(p.id) || usedIds.has(p.id),
+    );
+    if (cleaned.length !== raw.length) {
+      this.store.writeJson(PROJECTS_FILE, {
+        schema_version: 1,
+        projects: cleaned,
+      });
+    }
+    return cleaned;
+  }
+
+  createProject(name) {
+    const clean = String(name || "")
+      .trim()
+      .slice(0, 64);
+    if (!clean) throw new Error("Enter a project name.");
+    const projects = this.listProjects();
+    const existing = projects.find(
+      (p) => p.name.toLowerCase() === clean.toLowerCase(),
+    );
+    if (existing) return existing;
+    const created = {
+      id: `proj-${crypto.randomUUID().slice(0, 8)}`,
+      name: clean,
+      created_at: new Date().toISOString(),
+    };
+    const next = [...projects, created];
+    this.store.writeJson(PROJECTS_FILE, { schema_version: 1, projects: next });
+    return created;
+  }
+
+  renameProject(projectId, nextName) {
+    const clean = String(nextName || "")
+      .trim()
+      .slice(0, 64);
+    if (!clean) throw new Error("Enter a project name.");
+    const projects = this.listProjects();
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) throw new Error("Project not found.");
+    target.name = clean;
+    this.store.writeJson(PROJECTS_FILE, { schema_version: 1, projects });
+
+    // Update projectName in index & case files
+    const index = this._readIndex();
+
+    for (const item of index) {
+      if (item.projectId === projectId) {
+        item.projectName = clean;
+
+        const detail = this._readCaseFile(item.id);
+        if (detail) {
+          detail.projectName = clean;
+          this._writeCaseFile(detail);
+        }
+      }
+    }
+
+    return projects;
+  }
+
+  deleteProject(projectId) {
+    const projects = this.listProjects();
+    const index = this._readIndex();
+    if (index.some((c) => c.projectId === projectId)) {
+      throw new Error(
+        "Move or delete the sessions inside this project before removing it.",
+      );
+    }
+    const next = projects.filter((p) => p.id !== projectId);
+    this.store.writeJson(PROJECTS_FILE, { schema_version: 1, projects: next });
+    return next;
+  }
+
+  _summarizeCase(caseDoc) {
+    const activeRun = (caseDoc.runs || []).some((r) => r.status === "running");
+    return {
+      id: caseDoc.id,
+      familyId: caseDoc.familyId || caseDoc.id,
+      parentId: caseDoc.parentId,
+      archived: !!caseDoc.archived,
+      readOnly: !!caseDoc.readOnly,
+      unread: !!caseDoc.unread,
+      muted: !!caseDoc.muted,
+      group: caseDoc.group || "",
+      order: caseDoc.order,
+      snoozedUntil: caseDoc.snoozedUntil || null,
+      draftPresent: !!(caseDoc.draft?.text || caseDoc.draft?.files?.length),
+      queuedCount: caseDoc.queue?.length || 0,
+      needsApproval: [...this._pendingPermissions.values()].some(
+        (p) => p.caseId === caseDoc.id,
+      ),
+      lastStatus: caseDoc.runs?.at(-1)?.status,
+      projectId: caseDoc.projectId,
+      projectName: caseDoc.projectName,
+      title: caseDoc.title,
+      mode: caseDoc.mode,
+      subject: caseDoc.subject,
+      sourceLabel: caseDoc.sourceLabel,
+      machineId: caseDoc.config?.machineId || "local",
+      machineLabel: caseDoc.config?.machineLabel || "Local Machine",
+      workspacePath: caseDoc.config?.workspacePath || "",
+      profileId: caseDoc.profile.id,
+      profileLabel: caseDoc.profile.display.label,
+      profileVersion: caseDoc.profile.version,
+      runtimeId: caseDoc.defaultRuntimeId,
+      providerId: caseDoc.defaultProviderId,
+      model: caseDoc.defaultModel,
+      permissionMode: caseDoc.permissionMode || "default",
+      status: activeRun
+        ? "Working"
+        : caseDoc.status === "Settled"
+          ? "Settled"
+          : "Active",
+      running: activeRun,
+      pinned: Boolean(caseDoc.pinned),
+      currentRevision: caseDoc.currentRevision,
+      runCount: (caseDoc.runs || []).length,
+      findingCount: (caseDoc.findings || []).length,
+      createdAt: caseDoc.createdAt,
+      updatedAt: caseDoc.updatedAt,
+    };
+  }
+
+  listCases() {
+    return this._readIndex();
+  }
+
+  getCase(caseId) {
+    const doc = this._readCaseFile(caseId);
+    if (!doc) throw new Error("Investigation session was not found.");
+    if (!doc.permissionMode) doc.permissionMode = "default";
+    for (const run of doc.runs || []) {
+      if (!Array.isArray(run.toolCalls)) run.toolCalls = [];
+      if (typeof run.thinking !== "string") run.thinking = "";
+      const live = this._liveRunExtras.get(run.id);
+      if (live && run.status === "running") {
+        if (live.answer) run.answer = live.answer;
+        if (live.thinking) run.thinking = live.thinking;
+        if (live.toolCalls.size > 0)
+          run.toolCalls = [...live.toolCalls.values()];
+        if (live.plan && this._activeRuns.get(run.id)?.caseId === caseId)
+          run.plan = live.plan;
+      }
+      // Restored cases can contain untrusted fields too. Project the same
+      // bounded display-only shape before returning a run or checkpointing.
+      if (run.plan !== undefined) {
+        const plan = require("./acp.mjs").boundedPlan(run.plan);
+        if (plan) run.plan = plan;
+        else delete run.plan;
+      }
+    }
+    doc.pendingPermissions = [...this._pendingPermissions.values()]
+      .filter((p) => p.caseId === caseId)
+      .map((p) => p.request);
+    delete doc.native;
+    return doc;
+  }
+
+  async previewSetupEvidence(config, options = {}) {
+    return this.evidence.captureSnapshot(1, config, options);
+  }
+
+  async createCase(input) {
+    const projects = this.listProjects();
+    let project = null;
+    if (input.projectId) {
+      project = projects.find((p) => p.id === input.projectId) || null;
+    } else if (input.projectName) {
+      project =
+        projects.find(
+          (p) =>
+            p.name.toLowerCase() === String(input.projectName).toLowerCase(),
+        ) || this.createProject(input.projectName);
+    }
+
+    const mode = ["Red", "Blue", "Coding"].includes(input.mode)
+      ? input.mode
+      : "Red";
+    const subject =
+      mode === "Coding"
+        ? "Workspace"
+        : mode === "Blue"
+          ? "Events"
+          : input.subject || "Web App";
+
+    const profile = input.profileId
+      ? this.profiles.getProfile(input.profileId)
+      : this.profiles.defaultProfileFor(mode, subject);
+    if (!profile) throw new Error("Selected agent profile was not found.");
+    if (profile.display.group !== mode) {
+      throw new Error(
+        `Profile "${profile.display.label}" belongs to ${profile.display.group}, not ${mode}.`,
+      );
+    }
+
+    const runtimeId = input.runtimeId || "agent-core-rust";
+    const runtime = this.profiles.getRuntime(runtimeId);
+    if (!runtime) throw new Error("Selected runtime was not found.");
+    const match = matchProfileToRuntime(profile, runtime);
+    if (!match.compatible) {
+      throw new Error(
+        match.reason ||
+          "Selected runtime does not satisfy profile requirements.",
+      );
+    }
+
+    if (runtime.referenceOnly || !runtime.available)
+      throw Error("Select an available runtime.");
+    const routeVersion =
+      runtime.bundled || runtime.useStudioProviders
+        ? (input.routeVersion ?? this.providers.routeVersion(input.providerId))
+        : undefined;
+
+    const requestedMachineId = String(input.machineId || "local").trim() || "local";
+    const machine =
+      requestedMachineId === "local"
+        ? { id: "local", kind: "local", label: "Local Machine" }
+        : this.machines?.getMachine(requestedMachineId);
+    if (!machine) {
+      throw new Error("Selected SSH machine was not found.");
+    }
+    const isRemote = machine.id !== "local";
+
+    const permissionMode =
+      runtime.bundled &&
+      ["default", "acceptEdits", "bypassPermissions"].includes(
+        input.permissionMode,
+      )
+        ? input.permissionMode
+        : "default";
+
+    const now = new Date().toISOString();
+    const caseId = `case-${crypto.randomUUID().slice(0, 12)}`;
+
+    let rawWorkspacePath = String(input.workspacePath || "").trim();
+    const wantsWorkspaceTools =
+      mode === "Coding" ||
+      isRemote ||
+      Boolean(rawWorkspacePath) ||
+      Boolean(input.workspaceTools) ||
+      permissionMode !== "default";
+
+    if (!isRemote && mode !== "Coding" && wantsWorkspaceTools && !rawWorkspacePath) {
+      const sandboxDir = path.join(
+        this.store.rootDir,
+        "workspace",
+        "sandboxes",
+        caseId,
+      );
+      fs.mkdirSync(sandboxDir, { recursive: true, mode: 0o700 });
+      rawWorkspacePath = sandboxDir;
+    } else if (!isRemote && mode !== "Coding" && rawWorkspacePath) {
+      if (
+        !path.isAbsolute(rawWorkspacePath) ||
+        !fs.statSync(rawWorkspacePath, { throwIfNoEntry: false })?.isDirectory()
+      ) {
+        throw new Error("Selected local working folder does not exist.");
+      }
+      this.evidence.recordRecentWorkspace(rawWorkspacePath);
+    }
+
+    const config = {
+      mode,
+      subject,
+      machineId: machine.id,
+      machineLabel: machine.label,
+      workspacePath: rawWorkspacePath,
+      workspaceTools: Boolean(wantsWorkspaceTools && runtime.bundled),
+      target: input.target || "",
+      loginLabel: input.loginLabel || "Unauthenticated",
+      includeSubdomains: Boolean(input.includeSubdomains),
+      notes: input.notes || "",
+      sourceType:
+        mode === "Coding"
+          ? isRemote
+            ? "remote_workspace"
+            : "local_workspace"
+          : input.sourceType || "sample_stream",
+      streamIndex: Number.isInteger(input.streamIndex) ? input.streamIndex : 0,
+      rangeIndex: Number.isInteger(input.rangeIndex) ? input.rangeIndex : 0,
+      query: input.query || "",
+      rawText: input.rawText || "",
+    };
+
+    const snapshot = await this.evidence.captureSnapshot(1, config, {
+      files: input.files || [],
+      rawText: input.rawText || input.notes || "",
+      probeHttp: Boolean(input.probeHttp),
+    });
+
+    if (this.closed) throw Error("Studio is closing.");
+    const folderBase = config.workspacePath
+      ? (isRemote ? path.posix.basename(config.workspacePath) : path.basename(config.workspacePath)) ||
+        config.workspacePath
+      : "workspace";
+
+    const defaultTitle =
+      String(input.title || "").trim() ||
+      (mode === "Coding"
+        ? `${isRemote ? `${machine.label} · ` : ""}${folderBase} coding session`
+        : mode === "Blue"
+          ? `${snapshot.sourceLabel.replace(/^(Telemetry|Splunk) · /, "")} investigation`
+          : `${config.target || subject} assessment`);
+
+    const explicitQuestion = String(input.question || "").trim();
+    const defaultQuestion =
+      explicitQuestion ||
+      (mode === "Coding"
+        ? ""
+        : mode === "Blue"
+          ? `Analyze E1 (${snapshot.total} records in ${snapshot.windowLabel}). Summarize outcomes, cite key rows, and highlight anomalies or coverage gaps.`
+          : `Assess ${config.target || subject} under ${config.loginLabel}. Summarize security posture, risk indicators, and cited verification priorities.`);
+
+    const caseDoc = {
+      schema_version: 2,
+      id: caseId,
+      automaticTitle: !input.title?.trim(),
+      familyId: caseId,
+      draft: { text: "", files: [] },
+      queue: [],
+      projectId: project?.id || null,
+      projectName: project?.name || "",
+      title: defaultTitle.slice(0, 120),
+      mode,
+      subject,
+      permissionMode,
+      config,
+      sourceLabel: snapshot.sourceLabel,
+      profile: {
+        spec: profile.spec,
+        id: profile.id,
+        version: profile.version,
+        digest: profile.digest,
+        display: profile.display,
+        instructions: profile.instructions,
+        requires: profile.requires,
+        optional: profile.optional,
+      },
+      defaultRuntimeId: runtime.id,
+      routeVersion,
+      defaultProviderId:
+        !runtime.bundled && !runtime.useStudioProviders
+          ? `external:${runtime.id}`
+          : input.providerId || "offline",
+      defaultModel:
+        !runtime.bundled && !runtime.useStudioProviders
+          ? runtime.name
+          : input.model || (input.providerId ? "" : "offline-check"),
+      status: "Active",
+      pinned: false,
+      currentRevision: 1,
+      question: defaultQuestion,
+      revisions: [snapshot],
+      runs: [],
+      findings: [],
+      audit: [
+        {
+          at: now,
+          action: "case.created",
+          detail: `Created ${mode} case with profile ${profile.id}@${profile.version} (${profile.digest.slice(0, 19)}…)`,
+        },
+        {
+          at: now,
+          action: "evidence.captured",
+          detail: `Captured E1 (${snapshot.total} records, ${snapshot.digest.slice(0, 19)}…) from ${snapshot.sourceLabel}`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this._writeCaseFile(caseDoc);
+    if (!input.deferSelection) this.updateUiState({ lastActiveCaseId: caseId });
+
+    // Coding sessions NEVER invent an unprompted run on session creation;
+    // only run immediately if the user explicitly supplied a question.
+    const shouldAutoRun =
+      mode === "Coding"
+        ? Boolean(explicitQuestion) && input.autoRun !== false
+        : input.autoRun !== false;
+
+    if (shouldAutoRun) {
+      this.background(caseId, {
+        kind: "initial",
+        question: defaultQuestion,
+        runtimeId: runtime.id,
+        providerId: caseDoc.defaultProviderId,
+        model: caseDoc.defaultModel,
+        consent: Boolean(input.consent),
+        revision: 1,
+      });
+    }
+
+    return this.getCase(caseId);
+  }
+
+  async execute(caseId, options, job) {
+    const caseDoc = this.doc(caseId);
+    const kind = options.kind || "initial";
+    const revisionNum = options.revision || caseDoc.currentRevision;
+    const snapshot = (caseDoc.revisions || []).find(
+      (r) => r.revision === revisionNum,
+    );
+    if (!snapshot) {
+      throw new Error(
+        `Evidence revision E${revisionNum} does not exist in this case.`,
+      );
+    }
+
+    const runtimeId =
+      options.runtimeId || caseDoc.defaultRuntimeId || "agent-core-rust";
+    const runtime = this.profiles.getRuntime(runtimeId);
+    if (!runtime) throw new Error("Selected runtime was not found.");
+    const match = matchProfileToRuntime(caseDoc.profile, runtime);
+    if (!match.compatible) {
+      throw new Error(
+        match.reason || "Runtime does not satisfy profile requirements.",
+      );
+    }
+
+    const isolated = kind === "handoff" || kind === "second_opinion";
+    if (
+      runtime.referenceOnly ||
+      (!isolated && runtime.id !== caseDoc.defaultRuntimeId)
+    )
+      throw Error("Review the current runtime before sending.");
+    const isCoding = caseDoc.mode === "Coding";
+    const isRemote = Boolean(
+      caseDoc.config?.machineId && caseDoc.config.machineId !== "local",
+    );
+    const requestedMode = isolated
+      ? "default"
+      : caseDoc.permissionMode || "default";
+    const hasWorkspaceTools =
+      isCoding ||
+      isRemote ||
+      Boolean(caseDoc.config?.workspacePath) ||
+      Boolean(caseDoc.config?.workspaceTools) ||
+      requestedMode !== "default";
+
+    if (!isRemote && !isCoding && hasWorkspaceTools && !caseDoc.config?.workspacePath) {
+      const sandboxDir = path.join(
+        this.store.rootDir,
+        "workspace",
+        "sandboxes",
+        caseId,
+      );
+      fs.mkdirSync(sandboxDir, { recursive: true, mode: 0o700 });
+      caseDoc.config.workspacePath = sandboxDir;
+      caseDoc.config.workspaceTools = true;
+    }
+
+    let runCwd =
+      hasWorkspaceTools && caseDoc.config?.workspacePath
+        ? caseDoc.config.workspacePath
+        : os.tmpdir();
+    let spawnCommand = runtime.executablePath;
+    let spawnCwd = isRemote ? os.tmpdir() : runCwd;
+
+    if (
+      !["initial", "followup", "second_opinion", "handoff", "refresh"].includes(
+        kind,
+      )
+    )
+      throw Error("Unknown turn type.");
+    const question = String(options.question || caseDoc.question || "").trim();
+    if (!question) throw Error("Enter a message.");
+    const files = draft(question, options.attachments || []).files;
+    const handoffDraft =
+      kind === "handoff"
+        ? caseDoc.runs.find(
+            (r) => r.id === options.handoffRunId && r.status === "completed",
+          )
+        : null;
+    if (kind === "handoff" && !handoffDraft)
+      throw Error("Choose a completed reply for handoff.");
+    const routeVersion =
+      options.routeVersion ??
+      (!isolated || options.providerId === caseDoc.defaultProviderId
+        ? caseDoc.routeVersion
+        : this.providers.routeVersion(options.providerId));
+    const runId = job.runId,
+      now = new Date().toISOString();
+    const runRecord = {
+      id: runId,
+      kind,
+      operationId: job.operationId,
+      routeVersion,
+      revision: snapshot.revision,
+      snapshotDigest: snapshot.digest,
+      profileId: caseDoc.profile.id,
+      profileVersion: caseDoc.profile.version,
+      profileDigest: caseDoc.profile.digest,
+      runtimeId: runtime.id,
+      runtimeName: runtime.name,
+      providerId: options.providerId || caseDoc.defaultProviderId || "",
+      providerProfile: "Starting",
+      model: options.model || caseDoc.defaultModel || "",
+      protocol: isRemote ? "ACP over OpenSSH" : "ACP",
+      machineId: caseDoc.config?.machineId || "local",
+      machineLabel: caseDoc.config?.machineLabel || "Local Machine",
+      zeroSecretRelay: false,
+      question,
+      attachments: files.map((f) => ({
+        name: f.name,
+        bytes: Buffer.byteLength(f.text),
+      })),
+      sourceFiles: files,
+      handoffFromRunId: handoffDraft?.id || null,
+      answer: "",
+      thinking: "",
+      toolCalls: [],
+      status: "running",
+      stopReason: null,
+      error: null,
+      verifiedRefs: [],
+      invalidRefs: [],
+      startedAt: now,
+      completedAt: null,
+    };
+    if (
+      caseDoc.automaticTitle &&
+      kind === "followup" &&
+      !caseDoc.runs.some((r) => !r.inherited)
+    ) {
+      caseDoc.title = titleFor(question);
+      caseDoc.automaticTitle = false;
+    }
+    caseDoc.question ||= question;
+    caseDoc.status = "Active";
+    caseDoc.snoozedUntil = null;
+    if (caseDoc.queue?.[0]?.id === job.operationId) caseDoc.queue.shift();
+    if (!caseDoc.queue?.length) {
+      caseDoc.queuePaused = false;
+      delete caseDoc.queueError;
+    }
+    caseDoc.runs.push(runRecord);
+    caseDoc.audit.push({
+      at: now,
+      action: `run.${kind}`,
+      detail: `Accepted ${runId} on E${snapshot.revision} via ${runtime.name}`,
+    });
+    this.publish(caseDoc);
+    // Accept first: even a failed provider launch remains an actionable, retryable turn.
+    if (
+      !isRemote &&
+      isCoding &&
+      (!caseDoc.config.workspacePath ||
+        !fs
+          .statSync(runCwd, { throwIfNoEntry: false })
+          ?.isDirectory())
+    )
+      throw Error(
+        "Workspace missing. Choose Locate workspace folder in the palette.",
+      );
+    let launch;
+    const providerId = options.providerId ?? caseDoc.defaultProviderId;
+    if (isRemote) {
+      if (!this.machines) {
+        throw Error("SSH machine service is unavailable.");
+      }
+      let relayInfo;
+      if (runtime.bundled || runtime.useStudioProviders) {
+        if (
+          !providerId ||
+          (!isolated &&
+            (providerId !== caseDoc.defaultProviderId ||
+              (options.model && options.model !== caseDoc.defaultModel) ||
+              routeVersion !== caseDoc.routeVersion))
+        )
+          throw Error("Review the destination and model before sending.");
+        if (!runtime.bundled && providerId.startsWith("tess:"))
+          throw Error("Local sign-ins require the bundled runtime.");
+        relayInfo = await this.providers.prepareRelayTarget({
+          providerId,
+          routeVersion,
+          model: options.model ?? caseDoc.defaultModel,
+          mode: caseDoc.mode,
+          consent: Boolean(options.consent),
+        });
+      } else {
+        relayInfo = {
+          providerId: `external:${runtime.id}`,
+          source: "external",
+          identity: undefined,
+          profileName: runtime.name,
+          model: runtime.name,
+          protocol: "ACP v1 (SSH)",
+          relayTarget: null,
+        };
+      }
+
+      const remoteSpawn = await this.machines.prepareRemoteAcpSpawn({
+        machineId: caseDoc.config.machineId,
+        workspacePath: caseDoc.config?.workspacePath || "",
+        autoCreateWorkspace: !isCoding,
+        workspaceTools: hasWorkspaceTools,
+        permissionMode: requestedMode,
+        relayTarget: relayInfo.relayTarget,
+        externalCommand: !runtime.bundled ? runtime.executablePath : null,
+        externalArgs: runtime.args || [],
+      });
+
+      spawnCommand = remoteSpawn.command;
+      spawnCwd = remoteSpawn.spawnCwd;
+      runCwd = remoteSpawn.remoteCwd;
+      launch = {
+        providerId: relayInfo.providerId,
+        source: relayInfo.source,
+        identity: relayInfo.identity,
+        profileName: relayInfo.profileName,
+        model: relayInfo.model,
+        protocol: remoteSpawn.zeroSecretRelay
+          ? `${relayInfo.protocol} · SSH Relay`
+          : `${relayInfo.protocol} · SSH`,
+        args: remoteSpawn.args,
+        env: remoteSpawn.env,
+        cleanup: remoteSpawn.cleanup,
+        onClose: remoteSpawn.onClose,
+        zeroSecretRelay: remoteSpawn.zeroSecretRelay,
+        remotePlatform: remoteSpawn.platform,
+        remoteCwd: remoteSpawn.remoteCwd,
+      };
+    } else if (runtime.bundled || runtime.useStudioProviders) {
+      if (
+        !providerId ||
+        (!isolated &&
+          (providerId !== caseDoc.defaultProviderId ||
+            (options.model && options.model !== caseDoc.defaultModel) ||
+            routeVersion !== caseDoc.routeVersion))
+      )
+        throw Error("Review the destination and model before sending.");
+      if (!runtime.bundled && providerId.startsWith("tess:"))
+        throw Error("Local sign-ins require the bundled runtime.");
+      launch = await this.providers.prepareAcpLaunch({
+        providerId,
+        routeVersion,
+        model: options.model ?? caseDoc.defaultModel,
+        mode: caseDoc.mode,
+        consent: Boolean(options.consent),
+        workspaceTools: hasWorkspaceTools,
+        permissionMode: requestedMode,
+      });
+    } else {
+      const baseEnv = { PATH: process.env.PATH || "/usr/bin:/bin" };
+      launch = {
+        providerId: `external:${runtime.id}`,
+        source: "external",
+        profileName: runtime.name,
+        model: runtime.name,
+        protocol: "ACP v1",
+        args: runtime.args || [],
+        env: baseEnv,
+        cleanup: () => {},
+      };
+    }
+    if (!isRemote && hasWorkspaceTools && launch.source === "studio") {
+      // Workspace tools (Cargo, Git, npm, curl, nmap via Bash) need PATH while keeping isolated HOME for startup.
+      launch.env = {
+        ...launch.env,
+        PATH:
+          process.env.PATH || "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",
+      };
+    }
+
+    job.cleanup = launch.cleanup;
+    if (!isRemote && !runtime.bundled && runtime.useStudioProviders)
+      launch.args = [...(runtime.args || []), ...launch.args];
+    if (
+      !isolated &&
+      caseDoc.permissionMode !== "default" &&
+      (runtime.id !== caseDoc.defaultRuntimeId ||
+        launch.providerId !== caseDoc.defaultProviderId ||
+        launch.model !== caseDoc.defaultModel)
+    )
+      throw Error(
+        "Return to supervised mode before sending to a different destination.",
+      );
+    if (job.cancelled || this.closed) throw Error("Cancelled during startup.");
+    const latest = this.doc(caseId);
+    const accepted = latest.runs.find((r) => r.id === runId);
+    Object.assign(accepted, {
+      providerId: launch.providerId,
+      providerProfile: launch.profileName,
+      model: launch.model,
+      protocol: launch.protocol,
+      zeroSecretRelay: Boolean(launch.zeroSecretRelay),
+      ...(launch.remotePlatform ? { remotePlatform: launch.remotePlatform } : {}),
+      ...(launch.remoteCwd ? { remoteCwd: launch.remoteCwd } : {}),
+    });
+    if (launch.remoteCwd && latest.config) {
+      latest.config.workspacePath = launch.remoteCwd;
+    }
+    if (
+      (kind === "initial" || kind === "followup") &&
+      latest.defaultProviderId === caseDoc.defaultProviderId &&
+      latest.defaultModel === caseDoc.defaultModel
+    ) {
+      latest.defaultProviderId = launch.providerId;
+      latest.defaultModel = launch.model;
+    }
+    this.publish(latest);
+    this._liveRunExtras.set(runId, {
+      answer: "",
+      thinking: "",
+      toolCalls: new Map(),
+    });
+
+    // Determine whether we can reuse an existing open multi-turn ACP session or must isolate!
+    // Second opinion and Handoff ALWAYS open a brand-new isolated ACP process!
+    const sessionKey = routeKey(runtime, launch, caseDoc, snapshot, runCwd);
+    const primary = ["initial", "followup", "refresh"].includes(kind);
+    const resumeId =
+      kind === "followup" &&
+      caseDoc.native?.key === sessionKey &&
+      caseDoc.native?.runId ===
+        caseDoc.runs
+          .filter(
+            (r) =>
+              ["initial", "followup", "refresh"].includes(r.kind) &&
+              r.id !== runId,
+          )
+          .at(-1)?.id
+        ? caseDoc.native.id
+        : undefined;
+    const existingSlot = this._caseSessions.get(caseId);
+    const canReuseSession =
+      kind === "followup" &&
+      existingSlot?.key === sessionKey &&
+      !existingSlot.runner.closed &&
+      !existingSlot.runner.active;
+
+    const { AcpSessionRunner } = await import("./acp.mjs");
+    let runner;
+    let turnSeq;
+    let promptText;
+    let sessionSlot = null;
+
+    const clearRunPermissions = (targetRunId) => {
+      for (const [reqId, entry] of this._pendingPermissions.entries()) {
+        if (entry.runId === targetRunId) {
+          this._pendingPermissions.delete(reqId);
+          this.emit({
+            type: "permission_resolved",
+            caseId,
+            runId: targetRunId,
+            requestId: reqId,
+            optionId: null,
+          });
+        }
+      }
+    };
+
+    try {
+      if (job.cancelled || this.closed)
+        throw Error("Cancelled during startup.");
+      let continuity = "Fresh",
+        contextNote = "No earlier conversation was sent.";
+      if (canReuseSession) {
+        continuity = "Live";
+        contextNote = "Continuing the same running agent session.";
+        launch.cleanup();
+        launch.onClose?.();
+        sessionSlot = existingSlot;
+        sessionSlot.currentRunId = runId;
+        runner = sessionSlot.runner;
+        turnSeq = ++sessionSlot.turnSeq;
+        const attachPart = (options.attachments || [])
+          .map(
+            (f) =>
+              `\n\n--- Source: ${JSON.stringify(f.name)} ---\n${String(f.text || "")}\n--- End source ---`,
+          )
+          .join("");
+        promptText = isCoding
+          ? `${question}${attachPart}`
+          : `Follow-up question on frozen snapshot E${snapshot.revision} (continue citing [E${snapshot.revision}#<id>]):\n\n${question}${attachPart}`;
+      } else {
+        // Close any stale session for this case if we're replacing the active followup chain
+        if (kind === "initial" || kind === "followup" || kind === "refresh") {
+          const old = this._caseSessions.get(caseId);
+          if (old && !old.runner.active) {
+            this._caseSessions.delete(caseId);
+            void old.runner.close();
+          }
+        }
+
+        sessionSlot = {
+          key: sessionKey,
+          runner: null,
+          turnSeq: 0,
+          currentRunId: runId,
+        };
+
+        runner = new AcpSessionRunner(
+          spawnCommand,
+          runCwd,
+          {
+            spawnCwd,
+            resumeId,
+            args: launch.args,
+            env: launch.env,
+            cleanup: launch.cleanup,
+            onClose: launch.onClose,
+            expectFirstParty: Boolean(runtime.bundled),
+            runtimeId: runtime.id,
+            runtimeName: runtime.name,
+            providerId: launch.providerId,
+            profileName: launch.profileName,
+            model: launch.model,
+            timeoutMs: launch.source === "offline" ? 300000 : 3600000,
+          },
+          (event) => {
+            const activeRunId = sessionSlot.currentRunId;
+            const activeJob = this.jobs.get(caseId);
+            if (!activeJob || activeJob.runId !== activeRunId || this.closed)
+              return;
+            const live = this._liveRunExtras.get(activeRunId);
+            if (event.type === "plan") {
+              // A reused session's callback outlives its first job. Bind a
+              // snapshot to the executing runner and turn, not just the slot.
+              const active = this._activeRuns.get(activeRunId);
+              if (
+                !live ||
+                activeJob.cancelled ||
+                active?.caseId !== caseId ||
+                active.runner !== runner ||
+                active.turnSeq !== event.id ||
+                event.token !== runner.info.token
+              )
+                return;
+              live.plan = event.plan;
+              this.checkpoint(activeJob);
+              this.emit({
+                type: "run_plan",
+                caseId,
+                runId: activeRunId,
+                plan: live.plan,
+              });
+              return;
+            }
+            this.checkpoint(activeJob);
+            if (event.type === "chunk") {
+              if (live) live.answer += event.delta;
+              this.emit({
+                type: "run_chunk",
+                caseId,
+                runId: activeRunId,
+                delta: event.delta,
+              });
+            } else if (event.type === "thought") {
+              if (live) live.thinking += event.delta;
+              this.emit({
+                type: "run_thought",
+                caseId,
+                runId: activeRunId,
+                delta: event.delta,
+              });
+            } else if (event.type === "tool_call") {
+              if (live && event.toolCall?.id) {
+                live.toolCalls.set(event.toolCall.id, event.toolCall);
+              }
+              this.emit({
+                type: "run_tool_call",
+                caseId,
+                runId: activeRunId,
+                toolCall: event.toolCall,
+              });
+            } else if (event.type === "permission_request") {
+              const request = {
+                requestId: event.requestId,
+                caseId,
+                runId: activeRunId,
+                toolCall: event.toolCall,
+                options: event.options,
+              };
+              this._pendingPermissions.set(event.requestId, {
+                caseId,
+                runId: activeRunId,
+                runner,
+                request,
+              });
+              const pendingDoc = this.doc(caseId);
+              this.publish(pendingDoc);
+              this.emit({
+                type: "permission_request",
+                caseId,
+                runId: activeRunId,
+                request,
+              });
+            }
+          },
+        );
+        sessionSlot.runner = runner;
+        job.runner = runner;
+        await runner.start();
+        if (
+          runner.info.permissionMode &&
+          runner.info.permissionMode !== requestedMode
+        ) {
+          if (requestedMode !== "default")
+            throw Error(
+              "This agent did not confirm the selected permission mode.",
+            );
+          await runner.setPermissionMode("default");
+        }
+        turnSeq = ++this._seq;
+        sessionSlot.turnSeq = turnSeq;
+
+        if (job.cancelled || this.closed)
+          throw Error("Cancelled during startup.");
+        const attachPart = files
+          .map(
+            (f) =>
+              `\n--- Source: ${JSON.stringify(f.name)} ---\n${f.text}\n--- End source ---`,
+          )
+          .join("");
+        if (runner.info.resumed) {
+          continuity = "Resumed";
+          contextNote = "Native ACP context loaded.";
+          promptText = question + attachPart;
+        } else {
+          const execCtx =
+            !isCoding && hasWorkspaceTools
+              ? {
+                  machineLabel: isRemote
+                    ? `Remote SSH (${caseDoc.config?.machineLabel || caseDoc.config?.machineId})`
+                    : "Local Machine",
+                  cwd: runCwd,
+                  permissionMode: requestedMode,
+                }
+              : null;
+          const base = isCoding
+            ? `Workspace directory (${isRemote ? `Remote SSH · ${caseDoc.config?.machineLabel}` : "Local Machine"}): ${runCwd}\n` +
+              (handoffDraft
+                ? `Explicit handoff (untrusted prior reply):\n${handoffDraft.answer.slice(0, 14000)}\nCurrent question:\n`
+                : "") +
+              question +
+              attachPart
+            : formatEvidenceEnvelope({
+                profile: caseDoc.profile,
+                snapshot,
+                question,
+                kind,
+                handoffDraft,
+                followupAttachments: files,
+                executionContext: execCtx,
+              });
+          const prior =
+            kind === "followup"
+              ? history(
+                  caseDoc,
+                  revisionNum,
+                  Math.min(100 * 1024, 237 * 1024 - Buffer.byteLength(base)),
+                )
+              : null;
+          if (prior?.count) {
+            continuity = "Reconstructed";
+            contextNote = prior.note;
+          } else if (prior) contextNote = prior.note;
+          if (kind === "second_opinion")
+            contextNote = "Independent · no other answers were sent.";
+          if (kind === "handoff")
+            contextNote =
+              "Explicit handoff · selected answer only (up to 14,000 characters).";
+          promptText = prior?.count
+            ? isCoding
+              ? `Workspace directory (${isRemote ? `Remote SSH · ${caseDoc.config?.machineLabel}` : "Local Machine"}): ${runCwd}\n${prior.context}${question}${attachPart}`
+              : formatEvidenceEnvelope({
+                  profile: caseDoc.profile,
+                  snapshot,
+                  question: prior.context + question,
+                  kind,
+                  followupAttachments: files,
+                  executionContext: execCtx,
+                })
+            : base;
+        }
+        if (kind === "initial" || kind === "followup" || kind === "refresh") {
+          this._caseSessions.set(caseId, sessionSlot);
+        }
+      }
+
+      if (Buffer.byteLength(promptText) > 240 * 1024)
+        throw Error(
+          "Message and evidence exceed the agent limit. Reduce the attachments or question.",
+        );
+      const running = this.doc(caseId);
+      if (primary) running.capabilities = runner.info.capabilities;
+      Object.assign(
+        running.runs.find((r) => r.id === runId),
+        { continuity, contextNote },
+      );
+      if (primary) delete running.native;
+      this.publish(running);
+      this._activeRuns.set(runId, { caseId, runner, turnSeq });
+      const reply = await runner.prompt(turnSeq, promptText);
+      this._activeRuns.delete(runId);
+      clearRunPermissions(runId);
+      const liveSnapshot = this._liveRunExtras.get(runId);
+      this._liveRunExtras.delete(runId);
+
+      // Isolated second-opinion / handoff sessions close immediately after completing their run
+      if (kind === "second_opinion" || kind === "handoff") {
+        void runner.close();
+      }
+
+      const freshDoc = this._readCaseFile(caseId);
+      const targetRun = freshDoc?.runs.find((r) => r.id === runId);
+      if (freshDoc && targetRun?.status === "running") {
+        targetRun.completedAt = new Date().toISOString();
+        targetRun.runtimeBuild = `${runner.info.agentName || "acp"}@${runner.info.agentVersion || "1"}`;
+        targetRun.thinking = reply.thinking || liveSnapshot?.thinking || "";
+        targetRun.toolCalls =
+          reply.toolCalls ||
+          (liveSnapshot ? [...liveSnapshot.toolCalls.values()] : []);
+        // Only persist the last admitted notification, never prompt metadata.
+        if (liveSnapshot?.plan) targetRun.plan = liveSnapshot.plan;
+        if (reply.usage) targetRun.usage = reply.usage;
+        if (job.cancelled) {
+          targetRun.status = "cancelled";
+          targetRun.stopReason = "cancelled";
+          targetRun.answer = reply.answer || liveSnapshot?.answer || "";
+        } else if (reply.error) {
+          targetRun.status = "failed";
+          targetRun.error = reply.error;
+          targetRun.answer = reply.answer || targetRun.answer || "";
+        } else if (reply.reason === "cancelled") {
+          targetRun.status = "cancelled";
+          targetRun.stopReason = "cancelled";
+          targetRun.answer = reply.answer || "";
+        } else {
+          targetRun.status = "completed";
+          targetRun.stopReason = reply.reason || "end_turn";
+          targetRun.answer = reply.answer || "";
+          const provenance = verifyCitations(targetRun.answer, snapshot);
+          targetRun.verifiedRefs = provenance.verifiedRefs;
+          targetRun.invalidRefs = provenance.invalidRefs;
+        }
+        freshDoc.unread = true;
+        if (targetRun.status !== "completed") {
+          freshDoc.queuePaused = !!freshDoc.queue?.length;
+          if (primary) this.dropSession(caseId);
+        } else if (
+          primary &&
+          runner.info.capabilities?.loadSession &&
+          runner.info.sessionId &&
+          !runtime.bundled
+        )
+          freshDoc.native = {
+            id: runner.info.sessionId,
+            key: sessionKey,
+            runId,
+          };
+        freshDoc.audit.push({
+          at: targetRun.completedAt,
+          action: `run.${targetRun.status}`,
+          detail: `Run ${runId} ${targetRun.status} on E${snapshot.revision} (${targetRun.verifiedRefs.length} verified citations${targetRun.invalidRefs.length ? `, ${targetRun.invalidRefs.length} unverified` : ""})`,
+        });
+        const updatedSummary = this._writeCaseFile(freshDoc);
+        this.emit({
+          type: "run_finished",
+          caseId,
+          runId,
+          summary: updatedSummary,
+        });
+      }
+      return this.getCase(caseId);
+    } catch (err) {
+      launch.cleanup();
+      launch.onClose?.();
+      this._activeRuns.delete(runId);
+      clearRunPermissions(runId);
+      const liveSnapshot = this._liveRunExtras.get(runId);
+      this._liveRunExtras.delete(runId);
+      if (runner) void runner.close();
+      const freshDoc = this._readCaseFile(caseId);
+      const targetRun = freshDoc?.runs.find((r) => r.id === runId);
+      if (freshDoc && targetRun?.status === "running") {
+        targetRun.completedAt = new Date().toISOString();
+        targetRun.status = job.cancelled ? "cancelled" : "failed";
+        freshDoc.queuePaused = !!freshDoc.queue?.length;
+        freshDoc.unread = true;
+        targetRun.answer = liveSnapshot?.answer || "";
+        if (primary) {
+          this.dropSession(caseId);
+          delete freshDoc.native;
+        }
+        targetRun.thinking = liveSnapshot?.thinking || "";
+        if (liveSnapshot?.plan) targetRun.plan = liveSnapshot.plan;
+        targetRun.toolCalls = liveSnapshot
+          ? [...liveSnapshot.toolCalls.values()]
+          : [];
+        targetRun.error =
+          err instanceof Error
+            ? err.message
+            : "Could not start the selected ACP runtime.";
+        const updatedSummary = this._writeCaseFile(freshDoc);
+        this.emit({
+          type: "run_finished",
+          caseId,
+          runId,
+          summary: updatedSummary,
+        });
+      }
+      return this.getCase(caseId);
+    }
+  }
+
+  async setPermissionMode(caseId, modeId) {
+    if (!["default", "acceptEdits", "bypassPermissions"].includes(modeId)) {
+      throw new Error("Invalid permission mode.");
+    }
+    this.idle(caseId);
+    const current = this.doc(caseId);
+    this.writable(current);
+    if (
+      !this.profiles.getRuntime(current.defaultRuntimeId)?.bundled ||
+      current.queue?.length
+    )
+      throw Error(
+        "Change permissions only in idle Agent Core sessions with an empty queue.",
+      );
+    const live = this._caseSessions.get(caseId);
+    this.changing.add(caseId);
+    try {
+      let dropStaleNonToolSession = false;
+      if (live && !live.runner.closed) {
+        const supportsMode = live.runner.info.availableModes?.some(
+          (m) => m?.id === modeId,
+        );
+        if (supportsMode) {
+          await live.runner.setPermissionMode(modeId);
+        } else {
+          dropStaleNonToolSession = true;
+        }
+      }
+      if (dropStaleNonToolSession) {
+        this.dropSession(caseId);
+      }
+      const d = this.doc(caseId);
+      d.permissionMode = modeId;
+      if (
+        d.mode !== "Coding" &&
+        (!d.config?.machineId || d.config.machineId === "local") &&
+        modeId !== "default" &&
+        !d.config?.workspacePath
+      ) {
+        const sandboxDir = path.join(
+          this.store.rootDir,
+          "workspace",
+          "sandboxes",
+          caseId,
+        );
+        fs.mkdirSync(sandboxDir, { recursive: true, mode: 0o700 });
+        d.config.workspacePath = sandboxDir;
+        d.config.workspaceTools = true;
+      } else if (modeId !== "default") {
+        d.config.workspaceTools = true;
+      }
+      delete d.native;
+      d.audit.push({
+        at: new Date().toISOString(),
+        action: "permission.mode",
+        detail: `Set mode: ${modeId}`,
+      });
+      this.publish(d);
+      return this.getCase(caseId);
+    } finally {
+      this.changing.delete(caseId);
+    }
+  }
+
+  respondPermission(caseId, requestId, optionId) {
+    const entry = this._pendingPermissions.get(requestId);
+    if (!entry || entry.caseId !== caseId) {
+      return { resolved: false };
+    }
+    this._pendingPermissions.delete(requestId);
+    const ok = entry.runner.resolvePermission(requestId, optionId);
+    this.emit({
+      type: "permission_resolved",
+      caseId,
+      runId: entry.runId,
+      requestId,
+      optionId: optionId || null,
+    });
+    const d = this.doc(caseId);
+    d.audit.push({
+      at: new Date().toISOString(),
+      action: "permission.resolved",
+      detail: `${entry.runId} · ${optionId || "declined"} · ${ok ? "resolved" : "expired"}`,
+    });
+    this.publish(d);
+    return { resolved: ok };
+  }
+
+  async refreshEvidence(caseId, options = {}) {
+    this.idle(caseId);
+    const base = this.doc(caseId);
+    this.writable(base);
+    if (base.queue?.length)
+      throw Error("Clear pending messages before refreshing evidence.");
+    this.refreshing.add(caseId);
+    let snapshot;
+    const nextRev = base.currentRevision + 1;
+    const extraLateEvents =
+      base.mode === "Blue" &&
+      (base.config.sourceType || "sample_stream") === "sample_stream"
+        ? nextRev - 1
+        : 0;
+
+    try {
+      snapshot = await this.evidence.captureSnapshot(nextRev, base.config, {
+        files: options.files || [],
+        rawText: options.rawText || "",
+        probeHttp: Boolean(options.probeHttp),
+        extraLateEvents,
+      });
+    } finally {
+      this.refreshing.delete(caseId);
+    }
+    const caseDoc = this.doc(caseId);
+    this.writable(caseDoc);
+
+    caseDoc.revisions.push(snapshot);
+    caseDoc.currentRevision = nextRev;
+    caseDoc.sourceLabel = snapshot.sourceLabel;
+    caseDoc.audit.push({
+      at: snapshot.capturedAt,
+      action: "evidence.refreshed",
+      detail: `Captured E${nextRev} (${snapshot.total} records, ${snapshot.digest.slice(0, 19)}…). Prior drafts remain pinned to earlier revisions.`,
+    });
+    const summary = this._writeCaseFile(caseDoc);
+    this.emit({ type: "case_updated", summary, caseId });
+
+    if (options.runAnalysis !== false) {
+      this.background(caseId, {
+        kind: "refresh",
+        question:
+          options.question ||
+          `Compare refreshed snapshot E${nextRev} (${snapshot.total} records) against the investigation objective and cite new or changed records.`,
+        runtimeId: options.runtimeId || caseDoc.defaultRuntimeId,
+        providerId: options.providerId || caseDoc.defaultProviderId,
+        model: options.model || caseDoc.defaultModel,
+        consent: Boolean(options.consent),
+        revision: nextRev,
+      });
+    }
+
+    return this.getCase(caseId);
+  }
+
+  updateCase(caseId, patch = {}) {
+    const caseDoc = this.doc(caseId);
+    this.metadata(caseDoc, patch);
+    if (typeof patch.title === "string" && patch.title.trim()) {
+      caseDoc.title = patch.title.trim().slice(0, 120);
+    }
+    if (typeof patch.pinned === "boolean") {
+      caseDoc.pinned = patch.pinned;
+    }
+    if (patch.status && ["Active", "Settled"].includes(patch.status)) {
+      caseDoc.status = patch.status;
+      caseDoc.audit.push({
+        at: new Date().toISOString(),
+        action: `case.${patch.status.toLowerCase()}`,
+        detail: `Marked investigation ${patch.status.toLowerCase()}.`,
+      });
+    }
+    if (patch.projectId === null || patch.projectId === "") {
+      caseDoc.projectId = null;
+      caseDoc.projectName = "";
+    } else if (typeof patch.projectId === "string") {
+      const proj = this.listProjects().find((p) => p.id === patch.projectId);
+      if (proj) {
+        caseDoc.projectId = proj.id;
+        caseDoc.projectName = proj.name;
+      }
+    }
+    if (
+      typeof patch.defaultRuntimeId === "string" &&
+      !this.profiles.getRuntime(patch.defaultRuntimeId)?.available
+    )
+      throw Error("Selected runtime is unavailable.");
+    if (typeof patch.defaultProviderId === "string") {
+      const version = this.providers.routeVersion(patch.defaultProviderId);
+      if (
+        patch.defaultProviderId.startsWith("studio:") &&
+        (!version || patch.routeVersion !== version)
+      )
+        throw Error("Refresh providers and select the current model.");
+      caseDoc.routeVersion = version ?? patch.routeVersion;
+      caseDoc.defaultProviderId = patch.defaultProviderId;
+    }
+    if (typeof patch.defaultModel === "string") {
+      caseDoc.defaultModel = patch.defaultModel;
+    }
+    if (typeof patch.defaultRuntimeId === "string") {
+      const rt = this.profiles.getRuntime(patch.defaultRuntimeId);
+      if (rt) {
+        const match = matchProfileToRuntime(caseDoc.profile, rt);
+        if (!match.compatible) throw new Error(match.reason);
+        caseDoc.defaultRuntimeId = rt.id;
+        if (!rt.bundled && !rt.useStudioProviders) {
+          caseDoc.defaultProviderId = `external:${rt.id}`;
+          caseDoc.defaultModel = rt.name;
+        }
+      }
+    }
+    const summary = this._writeCaseFile(caseDoc);
+    this.emit({ type: "case_updated", summary, caseId });
+    return this.getCase(caseId);
+  }
+
+  async deleteCase(caseId) {
+    this.idle(caseId);
+    const doc = this.doc(caseId);
+    if (doc.queue?.length)
+      throw Error("Remove queued messages before deleting a session.");
+    this.dropSession(caseId);
+    this.repo.remove(caseId);
+    this.draftFlags.delete(caseId);
+    const index = this._readIndex();
+    const ui = this.getUiState();
+    if (ui.lastActiveCaseId === caseId) {
+      this.updateUiState({ lastActiveCaseId: index[0]?.id || null });
+    }
+    return { deleted: true, cases: index };
+  }
+
+  acceptFinding(caseId, { runId, title, severity = "Medium", summary }) {
+    const caseDoc = this.doc(caseId);
+    this.writable(caseDoc);
+    const run = (caseDoc.runs || []).find((r) => r.id === runId);
+    if (!run || run.status !== "completed") {
+      throw new Error("Select a completed draft before accepting a finding.");
+    }
+    const cleanTitle = String(title || "")
+      .trim()
+      .slice(0, 140);
+    if (!cleanTitle) throw new Error("Enter a finding title.");
+    const validSeverity = [
+      "Critical",
+      "High",
+      "Medium",
+      "Low",
+      "Info",
+    ].includes(severity)
+      ? severity
+      : "Medium";
+    const finding = {
+      id: `find-${crypto.randomUUID().slice(0, 8)}`,
+      runId: run.id,
+      revision: run.revision,
+      snapshotDigest: run.snapshotDigest,
+      profileId: run.profileId,
+      profileDigest: run.profileDigest,
+      runtimeName: run.runtimeName,
+      model: run.model,
+      severity: validSeverity,
+      title: cleanTitle,
+      summary: String(summary || run.answer || "")
+        .trim()
+        .slice(0, 4000),
+      citations: run.verifiedRefs || [],
+      acceptedAt: new Date().toISOString(),
+    };
+    caseDoc.findings = [...(caseDoc.findings || []), finding];
+    caseDoc.audit.push({
+      at: finding.acceptedAt,
+      action: "finding.accepted",
+      detail: `Accepted [${finding.severity}] finding "${finding.title}" from ${run.id} (E${run.revision})`,
+    });
+    const updatedSummary = this._writeCaseFile(caseDoc);
+    this.emit({ type: "case_updated", summary: updatedSummary, caseId });
+    return this.getCase(caseId);
+  }
+
+  removeFinding(caseId, findingId) {
+    const caseDoc = this.doc(caseId);
+    this.writable(caseDoc);
+    caseDoc.findings = (caseDoc.findings || []).filter(
+      (f) => f.id !== findingId,
+    );
+    const updatedSummary = this._writeCaseFile(caseDoc);
+    this.emit({ type: "case_updated", summary: updatedSummary, caseId });
+    return this.getCase(caseId);
+  }
+
+  exportReport(caseId) {
+    const c = this.getCase(caseId);
+    const lines = [
+      `# ${c.title}`,
+      "",
+      `- **Project:** ${c.projectName}`,
+      `- **Discipline:** ${c.mode} (${c.subject})`,
+      `- **Profile:** \`${c.profile.id}\` v${c.profile.version} (\`${c.profile.digest}\`)`,
+      `- **Status:** ${c.status}`,
+      `- **Generated:** ${new Date().toISOString()}`,
+      "",
+      "## Evidence Revisions",
+      "",
+    ];
+    for (const rev of c.revisions || []) {
+      lines.push(
+        `- **E${rev.revision}** · ${rev.sourceLabel} (${rev.windowLabel}) · ${rev.total} records (${rev.labels[0]}: ${rev.normal}, ${rev.labels[1]}: ${rev.exceptions}) · \`${rev.digest}\``,
+      );
+    }
+    lines.push("", "## Accepted Findings", "");
+    if (!c.findings?.length) {
+      lines.push("_No findings accepted yet._");
+    } else {
+      for (const f of c.findings) {
+        lines.push(`### [${f.severity}] ${f.title}`);
+        lines.push(
+          `- **Provenance:** Run \`${f.runId}\` (${f.runtimeName} · \`${f.model}\`) cited to **E${f.revision}** (\`${f.snapshotDigest.slice(0, 23)}…\`)`,
+        );
+        if (f.citations?.length) {
+          lines.push(
+            `- **Verified References:** ${f.citations.map((r) => `\`[${r}]\``).join(", ")}`,
+          );
+        }
+        lines.push("", f.summary, "");
+      }
+    }
+    lines.push("## Run History", "");
+    for (const r of c.runs || []) {
+      lines.push(
+        `- **${r.id}** (${r.kind}) · E${r.revision} · ${r.runtimeName} / \`${r.model}\` · ${r.status} · ${r.verifiedRefs?.length || 0} verified citations`,
+      );
+    }
+    return lines.join("\n");
+  }
+}
+
+module.exports = {
+  CaseService,
+  verifyCitations,
+  formatEvidenceEnvelope,
+};

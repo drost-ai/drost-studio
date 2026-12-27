@@ -1,0 +1,1674 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ChevronDown,
+  ArrowLeft,
+  ArrowRight,
+  Maximize2,
+  Minimize2,
+  Activity,
+  Bell,
+  Command,
+  BookOpen,
+  GitBranch,
+  X,
+  PanelLeft,
+  PanelRight,
+  Settings,
+  SquarePen,
+} from "lucide-react";
+import {
+  studio,
+  describeError,
+  type BootstrapPayload,
+  type CaseDetail,
+  type CaseRun,
+  type Mode,
+  type PendingPermissionRequest,
+  type PermissionModeId,
+  type RedSubject,
+  type SourceFile,
+  type ToolCallRecord,
+  type PlanEntry,
+} from "./api";
+import { Modal, IconButton, Tile } from "./Controls";
+import type { SelectedModel } from "./ModelPicker";
+import { Dialogs, Inspector } from "./Panels";
+import { SettingsPage, type SettingsTab } from "./SettingsPage";
+import { makeInitialSetupDraft, Setup, type SetupDraft } from "./Setup";
+import { ALL_FILTER, Sidebar, type Filter } from "./Sidebar";
+import { Composer, Thread, type DialogTopic } from "./Thread";
+import "./brand.css";
+import "./studio.css";
+import { Welcome } from "./Welcome";
+import { Catalog } from "./Catalog";
+import { ProjectSettings } from "./ProjectSettings";
+import { Palette } from "./Palette";
+import { FolderBrowserModal } from "./FolderBrowserModal";
+import { Files, type FileView } from "./Files";
+import { Review, type ReviewTarget } from "./Review";
+import { FieldDock, dockWidth, type DockPage } from "./FieldDock";
+import type { SourceRequest } from "./provenance";
+import {
+  applyPreferences,
+  getPreferences,
+  shortcutForEvent,
+} from "./preferences";
+import "./workspace.css";
+import "./field.css";
+type Surface =
+  | "catalog"
+  | "projects"
+  | "search"
+  | "review"
+  | "compare"
+  | "archive"
+  | "inbox"
+  | "agents"
+  | "reset"
+  | "locate"
+  | null;
+const message = (err: unknown) =>
+  describeError(err) || "The operation could not be completed.";
+
+const mac = new URLSearchParams(location.search).get("chrome") === "mac";
+const clamp = (n: number) => Math.max(244, Math.min(n, 360));
+
+function App() {
+  const [boot, setBoot] = useState<BootstrapPayload | null>(null);
+  const [bootError, setBootError] = useState("");
+  const [jump, setJump] = useState<{
+    caseId: string;
+    runId: string;
+    seq: number;
+  }>();
+  const [activeCase, setActiveCase] = useState<CaseDetail | null>(null);
+  const [liveChunks, setLiveChunks] = useState<Record<string, string>>({});
+  const [liveThoughts, setLiveThoughts] = useState<Record<string, string>>({});
+  const [liveTools, setLiveTools] = useState<Record<string, ToolCallRecord[]>>(
+    {},
+  );
+  const [livePlans, setLivePlans] = useState<
+    Record<string, Record<string, PlanEntry[]>>
+  >({});
+  const [pendingPermissions, setPendingPermissions] = useState<
+    Record<string, PendingPermissionRequest[]>
+  >({});
+
+  // Navigation modes: "case" | "setup" | "settings"
+  const [viewMode, setViewMode] = useState<"case" | "setup" | "settings">(
+    "setup",
+  );
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("models");
+  const [setupDraft, setSetupDraft] = useState<SetupDraft | null>(null);
+  const [dialog, setDialog] = useState<DialogTopic | null>(null);
+  const [filter, setFilter] = useState<Filter>(ALL_FILTER);
+
+  const [railWidth, setRailWidth] = useState(() =>
+    clamp(Number(localStorage.getItem("railWidth")) || 256),
+  );
+  useEffect(() => {
+    localStorage.setItem("railWidth", String(railWidth));
+  }, [railWidth]);
+  useEffect(applyPreferences, []);
+  const [surface, show] = useState<Surface>(null);
+  const [note, tell] = useState("");
+  const fail = (e: unknown) => tell(message(e));
+  const [tabs, setTabs] = useState<string[]>(() => {
+    try {
+      const t = JSON.parse(localStorage.getItem("openTabs") || "[]");
+      if (Array.isArray(t))
+        return t.filter((i) => typeof i === "string").slice(-18);
+    } catch {}
+    return [];
+  });
+  const closed = useRef<string[]>([]);
+  const nav = useRef({ entries: [] as string[], index: -1 });
+  const openSeq = useRef(0),
+    dataSeq = useRef(0),
+    bootSeq = useRef(0);
+  const visible = useRef<string | null>(null);
+  visible.current = viewMode === "case" ? activeCase?.id || null : null;
+  useEffect(() => {
+    localStorage.setItem("openTabs", JSON.stringify(tabs));
+  }, [tabs]);
+  useEffect(() => {
+    if (!note) return;
+    const id = setTimeout(() => tell(""), 6800);
+    return () => clearTimeout(id);
+  }, [note]);
+  useEffect(() => {
+    const handle = (e: PromiseRejectionEvent) => {
+      e.preventDefault();
+      fail(e.reason);
+    };
+    window.addEventListener("unhandledrejection", handle);
+    return () => window.removeEventListener("unhandledrejection", handle);
+  }, []);
+  const remember = (id: string) => {
+    setTabs((t) => (t.includes(id) ? t : [...t.slice(-17), id]));
+    const n = nav.current;
+    if (n.entries[n.index] !== id) {
+      n.entries = n.entries
+        .slice(0, n.index + 1)
+        .concat(id)
+        .slice(-200);
+      n.index = n.entries.length - 1;
+    }
+  };
+
+  const [width, setWidth] = useState(innerWidth);
+  const [rail, setRail] = useState(innerWidth >= 840);
+  const [inspectorWidth, resizeDock] = useState(() =>
+    dockWidth(Number(localStorage.getItem("inspectorWidth")) || 354),
+  );
+  useEffect(() => {
+    localStorage.setItem("inspectorWidth", String(inspectorWidth));
+  }, [inspectorWidth]);
+  const [details, setDetails] = useState(
+    innerWidth >= Math.max(1100, railWidth + inspectorWidth + 496),
+  );
+  const [dockPage, page] = useState<DockPage>("source");
+  const [source, pick] = useState<SourceRequest>({});
+  const [reviewTarget, targetReview] = useState<ReviewTarget>();
+  const [fileView, targetFile] = useState<FileView>();
+  const [focusLayout, focus] = useState<{ rail: boolean; details: boolean }>();
+  const tabBar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    tabBar.current
+      ?.querySelector(".active")
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [tabs, activeCase?.id, viewMode]);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const activeCaseIdRef = useRef<string | null>(null);
+  activeCaseIdRef.current = activeCase?.id || null;
+
+  const narrow = width < 840;
+  const available = width - (rail && !narrow ? railWidth : 0);
+  const overlay = available < 806;
+  const shownWidth = overlay
+    ? Math.min(available - 20, inspectorWidth)
+    : Math.min(available - 496, inspectorWidth);
+  const openDock = (next: DockPage) => {
+    if (!activeCase || viewMode !== "case") return;
+    if (narrow) setRail(false);
+    page(next);
+    setDetails(true);
+  };
+  const inspect = (request: SourceRequest) => {
+    pick(request);
+    openDock("source");
+  };
+  const openReview = (target?: ReviewTarget) => {
+    targetReview(target);
+    targetFile(undefined);
+    show("review");
+  };
+  const openDialog = (topic: DialogTopic) => {
+    if (topic.kind === "evidence" && activeCase?.mode !== "Coding")
+      inspect(topic);
+    else setDialog(topic);
+  };
+  const toggleFocus = () => {
+    if (focusLayout) {
+      setRail(focusLayout.rail && !narrow);
+      setDetails(
+        focusLayout.details &&
+          width - (focusLayout.rail ? railWidth : 0) >= 806,
+      );
+      focus(undefined);
+    } else if (viewMode === "case") {
+      focus({ rail, details });
+      setRail(false);
+      setDetails(false);
+    }
+  };
+
+  const applyDoc = useCallback((d: CaseDetail) => {
+    setActiveCase((prev) => (prev?.id === d.id ? d : prev));
+  }, []);
+  const reloadCurrent = useCallback(
+    async (id: string) => {
+      if (activeCaseIdRef.current !== id) return;
+      const n = ++dataSeq.current;
+      const d = await studio.getCase(id);
+      if (n === dataSeq.current && activeCaseIdRef.current === id) applyDoc(d);
+    },
+    [applyDoc],
+  );
+  const refreshWorkspace = useCallback(async () => {
+    const n = ++bootSeq.current;
+    const data = await studio.bootstrap();
+    if (n !== bootSeq.current) return;
+    setBoot(data);
+    const id = activeCaseIdRef.current;
+    if (id && data.cases.some((c) => c.id === id)) await reloadCurrent(id);
+  }, [reloadCurrent]);
+
+  useEffect(() => {
+    void studio
+      .bootstrap()
+      .then((data) => {
+        setBoot(data);
+        if (data.activeCase) {
+          setActiveCase(data.activeCase);
+          remember(data.activeCase.id);
+          if (data.activeCase.unread)
+            void studio
+              .visit(data.activeCase.id)
+              .then((d) => d && applyDoc(d))
+              .catch(fail);
+          if (data.activeCase.pendingPermissions?.length) {
+            setPendingPermissions((prev) => ({
+              ...prev,
+              [data.activeCase!.id]: data.activeCase!.pendingPermissions || [],
+            }));
+          }
+          setViewMode("case");
+        } else {
+          setSetupDraft(
+            makeInitialSetupDraft({
+              projects: data.projects,
+              profiles: data.profiles,
+              connectors: data.connectors,
+            }),
+          );
+          setViewMode("setup");
+        }
+      })
+      .catch((err) => {
+        setBootError(
+          err instanceof Error
+            ? err.message
+            : "Failed to initialize Studio Host.",
+        );
+      });
+  }, []);
+
+  useEffect(() => {
+    return studio.watch((event) => {
+      if (event.type === "draft_changed") {
+        setBoot((prev) =>
+          prev
+            ? {
+                ...prev,
+                cases: prev.cases.map((c) =>
+                  c.id === event.caseId
+                    ? { ...c, draftPresent: event.present }
+                    : c,
+                ),
+              }
+            : prev,
+        );
+        return;
+      }
+      if (event.type === "navigate") {
+        void openCase(event.caseId);
+        return;
+      }
+      if (event.type === "failure") {
+        tell(event.message);
+        return;
+      }
+      if (
+        event.type === "permission_request" ||
+        event.type === "run_finished"
+      ) {
+        const pref = getPreferences();
+        const looking = visible.current === event.caseId && document.hasFocus();
+        if (!looking && pref.notifications)
+          void studio.notify(event.caseId, pref.sound).catch(fail);
+        if (looking && event.type === "run_finished")
+          void studio.markRead(event.caseId).catch(fail);
+      }
+      if (event.type === "run_chunk") {
+        setLiveChunks((prev) => ({
+          ...prev,
+          [event.runId]: (prev[event.runId] || "") + event.delta,
+        }));
+      } else if (event.type === "run_thought") {
+        setLiveThoughts((prev) => ({
+          ...prev,
+          [event.runId]: (prev[event.runId] || "") + event.delta,
+        }));
+      } else if (event.type === "run_plan") {
+        setLivePlans((prev) => ({
+          ...prev,
+          [event.caseId]: { ...prev[event.caseId], [event.runId]: event.plan },
+        }));
+      } else if (event.type === "run_tool_call") {
+        setLiveTools((prev) => {
+          const cur = prev[event.runId] || [];
+          const idx = cur.findIndex((t) => t.id === event.toolCall.id);
+          const next =
+            idx >= 0
+              ? cur.map((t, i) => (i === idx ? event.toolCall : t))
+              : [...cur, event.toolCall];
+          return { ...prev, [event.runId]: next };
+        });
+      } else if (event.type === "permission_request") {
+        setPendingPermissions((prev) => {
+          const list = (prev[event.caseId] || []).filter(
+            (p) => p.requestId !== event.request.requestId,
+          );
+          return { ...prev, [event.caseId]: [...list, event.request] };
+        });
+      } else if (event.type === "permission_resolved") {
+        setPendingPermissions((prev) => ({
+          ...prev,
+          [event.caseId]: (prev[event.caseId] || []).filter(
+            (p) => p.requestId !== event.requestId,
+          ),
+        }));
+      } else if (
+        event.type === "case_updated" ||
+        event.type === "run_finished"
+      ) {
+        setBoot((prev) => {
+          if (!prev) return prev;
+          const idx = prev.cases.findIndex((c) => c.id === event.summary.id);
+          const nextCases =
+            idx >= 0
+              ? prev.cases.map((c) =>
+                  c.id === event.summary.id ? event.summary : c,
+                )
+              : [event.summary, ...prev.cases];
+          nextCases.sort(
+            (a, b) =>
+              Number(!!b.pinned) - Number(!!a.pinned) ||
+              b.updatedAt.localeCompare(a.updatedAt),
+          );
+          return { ...prev, cases: nextCases };
+        });
+        if (event.type === "run_finished") {
+          setLiveChunks((prev) => {
+            const copy = { ...prev };
+            delete copy[event.runId];
+            return copy;
+          });
+          setLiveThoughts((prev) => {
+            const copy = { ...prev };
+            delete copy[event.runId];
+            return copy;
+          });
+          setLivePlans((prev) => {
+            if (!prev[event.caseId]?.[event.runId]) return prev;
+            const next = { ...prev };
+            const runs = { ...prev[event.caseId] };
+            delete runs[event.runId];
+            if (Object.keys(runs).length) next[event.caseId] = runs;
+            else delete next[event.caseId];
+            return next;
+          });
+          setLiveTools((prev) => {
+            const copy = { ...prev };
+            delete copy[event.runId];
+            return copy;
+          });
+          setPendingPermissions((prev) => ({
+            ...prev,
+            [event.caseId]: (prev[event.caseId] || []).filter(
+              (p) => p.runId !== event.runId,
+            ),
+          }));
+        }
+        if (activeCaseIdRef.current === event.caseId) {
+          void reloadCurrent(event.caseId).catch(fail);
+        }
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    function onResize() {
+      setWidth(innerWidth);
+      if (innerWidth < 840) setRail(false);
+      if (innerWidth < 840) setDetails(false);
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const showRail = () => {
+    if (narrow || width - railWidth < 806) setDetails(false);
+    setRail(true);
+  };
+
+  const openNewSession = (
+    projectId?: string | null,
+    mode?: Mode,
+    preset?: SetupDraft,
+  ) => {
+    if (!boot) return;
+    ++openSeq.current;
+    show(null);
+    const chosenProject =
+      projectId !== undefined
+        ? projectId || ""
+        : filter.projectId !== ALL_FILTER.projectId &&
+            filter.projectId !== "UNASSIGNED"
+          ? filter.projectId
+          : activeCase?.projectId || "";
+    const chosenMode =
+      mode || (filter.mode !== "All" ? filter.mode : activeCase?.mode || "Red");
+
+    setSetupDraft(
+      preset ||
+        makeInitialSetupDraft({
+          projects: boot.projects,
+          profiles: boot.profiles,
+          connectors: boot.connectors,
+          mode: chosenMode,
+          projectId: chosenProject,
+        }),
+    );
+    setViewMode("setup");
+    setDialog(null);
+    if (narrow) setRail(false);
+    if (overlay) setDetails(false);
+  };
+
+  async function openCase(caseId: string, runId?: string) {
+    const seq = ++openSeq.current;
+    ++dataSeq.current;
+    try {
+      const doc = await studio.visit(caseId);
+      if (!doc || seq !== openSeq.current) return;
+      if (activeCaseIdRef.current !== doc.id) {
+        page("source");
+        pick({});
+      }
+      activeCaseIdRef.current = doc.id;
+      setActiveCase(doc);
+      remember(doc.id);
+      setPendingPermissions((prev) => ({
+        ...prev,
+        [doc.id]: doc.pendingPermissions || [],
+      }));
+      setViewMode("case");
+      setDialog(null);
+      show(null);
+      if (window.innerWidth < 840) setRail(false);
+      if (overlay) setDetails(false);
+      // Commit the destination and jump together. A timer can run before the
+      // destination transcript mounts, or after the user has switched away.
+      setJump(runId ? { caseId, runId, seq } : undefined);
+      void studio
+        .listCases()
+        .then((cases) => {
+          if (seq === openSeq.current)
+            setBoot((prev) => (prev ? { ...prev, cases } : prev));
+        })
+        .catch(fail);
+    } catch (err) {
+      fail(err);
+    }
+  }
+  const move = (step: number) => {
+    const n = nav.current;
+    let i = n.index + step;
+    while (i >= 0 && i < n.entries.length) {
+      if (boot?.cases.some((c) => c.id === n.entries[i] && !c.archived)) {
+        n.index = i;
+        void openCase(n.entries[i]);
+        break;
+      }
+      i += step;
+    }
+  };
+  const hideTab = (id: string) => {
+    closed.current.push(id);
+    const keep = tabs.filter(
+      (t) => t !== id && boot?.cases.some((c) => c.id === t && !c.archived),
+    );
+    setTabs(keep);
+    if (activeCase?.id === id) {
+      const next = keep.at(-1);
+      if (next) void openCase(next);
+      else openNewSession();
+    }
+  };
+  const transfer = async (action: string, id?: string) => {
+    try {
+      const result = await studio.transfer(action, id);
+      if (result) {
+        tell(result);
+        await refreshWorkspace();
+      }
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const branch = async (id: string, kind: string, runId?: string) => {
+    try {
+      const seq = openSeq.current;
+      const d = await studio.branch(id, kind, runId);
+      if (seq === openSeq.current) await openCase(d.id);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const handleAction = (id: string, action: string) => {
+    if (action === "export") void transfer("export", id);
+    else if (action === "retitle")
+      void studio.updateCase(id, { retitle: true }).catch(fail);
+    else if (action === "compare")
+      void openCase(id).then(() => {
+        if (activeCaseIdRef.current === id) show("compare");
+      });
+    else void branch(id, action);
+  };
+  const command = (cmd: string) => {
+    if (cmd === "settings") openSettings();
+    else if (cmd === "search") show("search");
+    else if (activeCase && viewMode === "case") {
+      if (cmd === "skills") show("catalog");
+      else if (cmd === "review") openReview();
+      else if (cmd === "compare") show("compare");
+      else if (cmd === "fresh") show("reset");
+      else if (["branch", "thread", "export"].includes(cmd))
+        handleAction(activeCase.id, cmd);
+    }
+  };
+  const openSettings = (tab: SettingsTab = "models") => {
+    ++openSeq.current;
+    show(null);
+    setSettingsTab(tab);
+    setViewMode("settings");
+    setDialog(null);
+    if (narrow) setRail(false);
+  };
+
+  const nextUnread = () => {
+    const c = boot?.cases.find(
+      (c) =>
+        !c.archived && c.id !== activeCase?.id && (c.unread || c.needsApproval),
+    );
+    if (c) void openCase(c.id);
+    else tell("No other conversations need attention.");
+  };
+  const actions: Record<string, () => void> = {
+    new: () => openNewSession(),
+    sidebar: () => (rail ? setRail(false) : showRail()),
+    details: () => (details ? setDetails(false) : openDock(dockPage)),
+    activity: () => openDock("activity"),
+    source: () => openDock("source"),
+    focus: toggleFocus,
+    reopen: () => {
+      let id: string | undefined;
+      while ((id = closed.current.pop())) {
+        if (boot?.cases.some((c) => c.id === id && !c.archived)) {
+          void openCase(id);
+          return;
+        }
+      }
+      tell("No closed tabs to reopen.");
+    },
+    settings: () => openSettings(),
+    search: () => show("search"),
+    back: () => move(-1),
+    forward: () => move(1),
+    unread: nextUnread,
+    review: () => command("review"),
+    stop: () => {
+      if (activeCase && viewMode === "case")
+        void studio.stopRun(activeCase.id).catch(fail);
+    },
+  };
+  const commands = [
+    {
+      title: "Project settings · New session defaults",
+      run: () => show("projects"),
+    },
+    { title: "New session", run: actions.new },
+    { title: "Pending approvals & unread replies", run: () => show("inbox") },
+    { title: "Next unread conversation", run: nextUnread },
+    { title: "Back", run: actions.back },
+    { title: "Forward", run: actions.forward },
+    {
+      title: "Reopen closed tab",
+      run: actions.reopen,
+    },
+    { title: "Settings · Models, agents and shortcuts", run: actions.settings },
+    {
+      title: "Settings · Execution machines (OpenSSH & remote VMs)",
+      run: () => openSettings("machines"),
+    },
+    { title: "Browse archive", run: () => show("archive") },
+    ...(activeCase && viewMode === "case" && !activeCase.archived
+      ? [
+          {
+            title: "New independent conversation on this evidence",
+            run: () => command("thread"),
+          },
+          {
+            title: "Branch conversation with history",
+            run: () => command("branch"),
+          },
+          { title: "Start fresh agent context", run: () => show("reset") },
+          {
+            title: "Skills, tools and agent capabilities",
+            run: () => show("catalog"),
+          },
+          { title: "Switch agent runtime", run: () => show("agents") },
+          {
+            title:
+              activeCase.mode === "Coding"
+                ? "Review workspace files and changes"
+                : "Review evidence and findings",
+            run: actions.review,
+          },
+          { title: "Compare replies", run: () => show("compare") },
+          { title: "Stop active run", run: actions.stop },
+          {
+            title: "Export conversation as Markdown",
+            run: () => command("export"),
+          },
+          { title: "Open session details", run: () => openDock("session") },
+          { title: "Session log", run: () => setDialog({ kind: "log" }) },
+          { title: "Agent activity and plan", run: actions.activity },
+          {
+            title:
+              activeCase.mode === "Coding"
+                ? "Workspace inspector"
+                : "Evidence inspector",
+            run: actions.source,
+          },
+          {
+            title: focusLayout ? "Exit focus mode" : "Focus conversation",
+            run: actions.focus,
+          },
+          ...(activeCase.mode === "Coding"
+            ? []
+            : [
+                {
+                  title: "Findings · Review accepted findings",
+                  run: () => openReview({ tab: "Findings" }),
+                },
+                {
+                  title: "Reports · Write or export",
+                  run: () => openReview({ tab: "Reports" }),
+                },
+              ]),
+          {
+            title: "Archive conversation",
+            run: () =>
+              void studio
+                .updateCase(activeCase.id, { archived: true })
+                .catch(fail),
+          },
+          {
+            title: activeCase.muted
+              ? "Unmute notifications"
+              : "Mute notifications",
+            run: () =>
+              void studio
+                .updateCase(activeCase.id, { muted: !activeCase.muted })
+                .catch(fail),
+          },
+          ...(activeCase.mode === "Coding"
+            ? [{ title: "Locate workspace folder", run: () => show("locate") }]
+            : []),
+        ]
+      : []),
+  ];
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        dialog ||
+        surface ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const key = shortcutForEvent(e);
+      const action =
+        key &&
+        Object.entries(getPreferences().shortcuts).find(
+          ([, s]) => s === key,
+        )?.[0];
+      if (action && actions[action]) {
+        e.preventDefault();
+        actions[action]();
+      } else if (e.key === "Escape") {
+        if (overlay && details && viewMode === "case") setDetails(false);
+        else if (narrow && rail) setRail(false);
+        else if (focusLayout && viewMode === "case") toggleFocus();
+        else if (filter.query) setFilter({ ...filter, query: "" });
+        else if (
+          viewMode === "settings" ||
+          (viewMode === "setup" && activeCase)
+        )
+          setViewMode(activeCase ? "case" : "setup");
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  if (bootError) {
+    return (
+      <div className="boot-screen">
+        <p role="alert">{bootError}</p>
+      </div>
+    );
+  }
+  if (!boot) {
+    return <div className="boot-screen" />;
+  }
+
+  const viewSeq = openSeq.current;
+  const dim = boot.ui.theme === "graphite";
+  const hasLiveProvider =
+    boot.providers.studioProfiles.length > 0 ||
+    boot.providers.tessProfiles.some((p) => p.selectable);
+
+  const currentProjectName =
+    viewMode === "setup" && setupDraft
+      ? boot.projects.find((p) => p.id === setupDraft.projectId)?.name || ""
+      : activeCase?.projectName || "";
+
+  return (
+    <div
+      className={`app ${dim ? "graphite" : ""} ${mac ? "mac" : ""} ${overlay ? "overlay" : ""} ${narrow ? "narrow" : ""} ${rail ? "rail-open" : ""}`}
+      style={{ "--rail": railWidth + "px" } as React.CSSProperties}
+    >
+      {rail && (
+        <>
+          <Sidebar
+            onPalette={() => show("search")}
+            onRefresh={refreshWorkspace}
+            onAction={handleAction}
+            onPatch={async (id, patch) => {
+              await studio.updateCase(id, patch);
+            }}
+            projects={boot.projects}
+            cases={boot.cases}
+            activeCaseId={activeCase?.id || null}
+            onSettingsPage={viewMode === "settings"}
+            creatingNew={viewMode === "setup"}
+            selectCase={(id) => void openCase(id)}
+            newSession={(projId, mode) => openNewSession(projId, mode)}
+            createProject={async (name) => {
+              await studio.createProject(name);
+              await refreshWorkspace();
+            }}
+            filter={filter}
+            setFilter={setFilter}
+            openFilterModal={() => setDialog({ kind: "filters" })}
+            openSettings={() => openSettings("models")}
+            hasLiveProvider={hasLiveProvider}
+            version={boot.version}
+            searchRef={searchRef}
+            hide={() => setRail(false)}
+          />
+          {narrow ? (
+            <button
+              type="button"
+              className="shade"
+              aria-label="Dismiss sidebar"
+              onClick={() => setRail(false)}
+            />
+          ) : (
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+              aria-valuemin={244}
+              aria-valuemax={360}
+              aria-valuenow={railWidth}
+              className="handle"
+              onPointerDown={(e) =>
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  setRailWidth(clamp(e.clientX));
+              }}
+              onDoubleClick={() => setRailWidth(256)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") setRailWidth(clamp(railWidth + 12));
+                if (e.key === "ArrowLeft") setRailWidth(clamp(railWidth - 12));
+              }}
+            />
+          )}
+        </>
+      )}
+
+      {viewMode === "settings" ? (
+        <SettingsPage
+          cases={boot.cases}
+          onArchive={() => show("archive")}
+          onBackup={() => void transfer("backup")}
+          onRestore={() => void transfer("restore")}
+          tab={settingsTab}
+          onTab={setSettingsTab}
+          onBack={() => {
+            if (activeCase) {
+              setViewMode("case");
+            } else {
+              if (!setupDraft) {
+                setSetupDraft(
+                  makeInitialSetupDraft({
+                    projects: boot.projects,
+                    profiles: boot.profiles,
+                    connectors: boot.connectors,
+                  }),
+                );
+              }
+              setViewMode("setup");
+            }
+          }}
+          rail={rail}
+          toggleRail={() => (rail ? setRail(false) : showRail())}
+          version={boot.version}
+          theme={boot.ui.theme}
+          onThemeChange={async (theme) => {
+            await studio.updateUi({ theme });
+            setBoot((prev) =>
+              prev ? { ...prev, ui: { ...prev.ui, theme } } : prev,
+            );
+          }}
+          runtimeStatus={boot.runtime}
+          machines={boot.machines}
+          providers={boot.providers}
+          credentials={boot.credentials}
+          profiles={boot.profiles}
+          runtimes={boot.runtimes}
+          capabilities={boot.capabilities}
+          connectors={boot.connectors}
+          onRefreshWorkspace={refreshWorkspace}
+        />
+      ) : (
+        <div className="work">
+          <header className="top">
+            {mac && rail && !narrow && (
+              <IconButton
+                label="Hide sidebar"
+                icon={PanelLeft}
+                action={() => setRail(false)}
+              />
+            )}
+            {(!rail || narrow) && (
+              <IconButton
+                label="Show sidebar"
+                icon={PanelLeft}
+                action={showRail}
+              />
+            )}
+
+            {viewMode === "case" && (
+              <div className="fw-history">
+                <IconButton
+                  icon={ArrowLeft}
+                  label="Back"
+                  disabled={nav.current.index <= 0}
+                  action={actions.back}
+                />
+                <IconButton
+                  icon={ArrowRight}
+                  label="Forward"
+                  disabled={nav.current.index >= nav.current.entries.length - 1}
+                  action={actions.forward}
+                />
+              </div>
+            )}
+            {currentProjectName && (
+              <>
+                <button
+                  type="button"
+                  className="path"
+                  onClick={() => {
+                    if (viewMode === "case" && activeCase) {
+                      setDialog({ kind: "project" });
+                    }
+                  }}
+                >
+                  <Tile name={currentProjectName} />
+                  <span className="truncate">{currentProjectName}</span>
+                </button>
+                <span className="slash">/</span>
+              </>
+            )}
+            <button
+              type="button"
+              className="heading"
+              onClick={() => {
+                if (viewMode === "case" && activeCase) {
+                  setDialog({ kind: "rename" });
+                }
+              }}
+            >
+              <span className="truncate">
+                {viewMode === "setup" ? "New session" : activeCase?.title}
+              </span>
+              {viewMode === "case" && <ChevronDown size={13} />}
+            </button>
+
+            {activeCase && viewMode === "case" && (
+              <button
+                className="fw-mode"
+                title="Session details"
+                onClick={() => openDock("session")}
+              >
+                <i className={activeCase.mode} />
+                {activeCase.mode} ·{" "}
+                {activeCase.mode === "Coding"
+                  ? "Workspace"
+                  : `E${activeCase.currentRevision}`}
+              </button>
+            )}
+            <div className="grow" />
+            <div className="actions">
+              <IconButton
+                label="Commands and search"
+                icon={Command}
+                action={() => show("search")}
+              />
+              <IconButton
+                label="Inbox and approvals"
+                icon={Bell}
+                active={boot.cases.some(
+                  (c) => !c.archived && (c.unread || c.needsApproval),
+                )}
+                action={() => show("inbox")}
+              />
+              {viewMode === "case" && activeCase && !activeCase.archived && (
+                <>
+                  <IconButton
+                    label="New independent conversation"
+                    icon={GitBranch}
+                    action={() => command("thread")}
+                  />
+                  <IconButton
+                    label={
+                      activeCase.mode === "Coding"
+                        ? "Workspace files"
+                        : "Review evidence"
+                    }
+                    icon={BookOpen}
+                    action={() => openReview()}
+                  />
+                </>
+              )}
+
+              {(!rail || narrow) && (
+                <IconButton
+                  icon={Settings}
+                  label="Settings"
+                  action={() => openSettings("models")}
+                />
+              )}
+              {viewMode === "case" && activeCase && (
+                <>
+                  <IconButton
+                    icon={SquarePen}
+                    label="Create session"
+                    action={() =>
+                      openNewSession(activeCase.projectId, activeCase.mode)
+                    }
+                  />
+                  <IconButton
+                    label={
+                      focusLayout ? "Exit focus mode" : "Focus conversation"
+                    }
+                    icon={focusLayout ? Minimize2 : Maximize2}
+                    action={actions.focus}
+                  />
+                  <IconButton
+                    label="Agent activity"
+                    icon={Activity}
+                    active={details && dockPage === "activity"}
+                    action={actions.activity}
+                  />
+                  <IconButton
+                    icon={PanelRight}
+                    label={
+                      details ? "Hide session details" : "Show session details"
+                    }
+                    action={actions.details}
+                    active={details}
+                  />
+                </>
+              )}
+            </div>
+          </header>
+
+          {viewMode === "case" && !focusLayout && tabs.length > 1 && (
+            <nav
+              ref={tabBar}
+              className="ws-tabs"
+              aria-label="Open conversations"
+            >
+              {tabs.map((id) => {
+                const row = boot.cases.find((c) => c.id === id);
+                return row && !row.archived ? (
+                  <div
+                    className={
+                      "ws-tab " + (id === activeCase?.id ? "active" : "")
+                    }
+                    key={id}
+                  >
+                    {(row.running || row.needsApproval || row.unread) && (
+                      <i className="ws-flag" />
+                    )}
+                    <button
+                      title={row.title}
+                      aria-current={id === activeCase?.id ? "page" : undefined}
+                      onClick={() => void openCase(id)}
+                    >
+                      {row.title}
+                    </button>
+                    <button
+                      aria-label={"Close tab " + row.title}
+                      onClick={() => hideTab(id)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : null;
+              })}
+            </nav>
+          )}
+          <div className="stage">
+            <main
+              inert={viewMode === "case" && overlay && details && !!activeCase}
+            >
+              <div
+                className="timeline"
+                key={viewMode === "setup" ? "setup" : `case-${activeCase?.id}`}
+              >
+                {viewMode === "setup" && !boot.cases.length && (
+                  <Welcome onModels={() => openSettings("models")} />
+                )}
+                {viewMode === "setup" || !activeCase ? (
+                  <Setup
+                    draft={
+                      setupDraft ||
+                      makeInitialSetupDraft({
+                        projects: boot.projects,
+                        profiles: boot.profiles,
+                        connectors: boot.connectors,
+                      })
+                    }
+                    onChange={(patch) =>
+                      setSetupDraft((cur) => {
+                        const base =
+                          cur ||
+                          makeInitialSetupDraft({
+                            projects: boot.projects,
+                            profiles: boot.profiles,
+                            connectors: boot.connectors,
+                          });
+                        return { ...base, ...patch };
+                      })
+                    }
+                    projects={boot.projects}
+                    machines={boot.machines}
+                    profiles={boot.profiles}
+                    runtimes={boot.runtimes}
+                    providers={boot.providers}
+                    connectors={boot.connectors}
+                    constants={boot.constants}
+                    canCancel={Boolean(activeCase)}
+                    onCancel={() => {
+                      if (activeCase) setViewMode("case");
+                    }}
+                    onCreated={async (caseId) => {
+                      if (viewSeq !== openSeq.current) {
+                        await refreshWorkspace();
+                        return;
+                      }
+                      await openCase(caseId);
+                      await refreshWorkspace();
+                    }}
+                    onCreateProject={async (name) => {
+                      const p = await studio.createProject(name);
+                      await refreshWorkspace();
+                      return p;
+                    }}
+                    onOpenSettings={(tab) => openSettings(tab || "models")}
+                    onRefreshProviders={refreshWorkspace}
+                  />
+                ) : (
+                  <Thread
+                    key={activeCase.id}
+                    jump={
+                      jump?.caseId === activeCase.id && jump.seq === viewSeq
+                        ? jump
+                        : undefined
+                    }
+                    onBranch={(runId, edit) =>
+                      void branch(
+                        activeCase.id,
+                        edit ? "edit" : "branch",
+                        runId,
+                      )
+                    }
+                    c={activeCase}
+                    liveChunks={liveChunks}
+                    liveThoughts={liveThoughts}
+                    liveTools={liveTools}
+                    pendingPermissions={
+                      pendingPermissions[activeCase.id] ||
+                      activeCase.pendingPermissions ||
+                      []
+                    }
+                    openDialog={openDialog}
+                    onStopRun={async (runId) => {
+                      await studio.stopRun(activeCase.id, runId);
+                    }}
+                    onRetryRun={async (run: CaseRun) => {
+                      if (
+                        run.status === "interrupted" &&
+                        !window.confirm(
+                          "An interrupted turn may already have affected its workspace. Check before retrying. Send the original request again?",
+                        )
+                      )
+                        return;
+                      if (run.attachments?.length && !run.sourceFiles?.length)
+                        throw Error(
+                          "Original files unavailable. Reattach them in a new message.",
+                        );
+                      if (
+                        !["second_opinion", "handoff"].includes(run.kind) &&
+                        (run.revision !== activeCase.currentRevision ||
+                          run.runtimeId !== activeCase.defaultRuntimeId ||
+                          run.providerId !== activeCase.defaultProviderId ||
+                          run.model !== activeCase.defaultModel ||
+                          run.routeVersion !== activeCase.routeVersion)
+                      )
+                        throw Error(
+                          "This turn used a different destination or evidence revision. Use Edit in branch to review it before sending.",
+                        );
+                      const updated = await studio.startRun(activeCase.id, {
+                        routeVersion: run.routeVersion,
+                        attachments: run.sourceFiles || [],
+                        handoffRunId: run.handoffFromRunId,
+                        kind: run.kind,
+                        revision: run.revision,
+                        runtimeId: run.runtimeId,
+                        providerId: run.providerId,
+                        model: run.model,
+                        question: run.question,
+                      });
+                      applyDoc(updated);
+                    }}
+                    onRespondPermission={async (requestId, optionId) => {
+                      await studio.respondPermission(
+                        activeCase.id,
+                        requestId,
+                        optionId,
+                      );
+                    }}
+                    onToggleSettled={async () => {
+                      const nextStatus =
+                        activeCase.status === "Settled" ? "Active" : "Settled";
+                      const updated = await studio.updateCase(activeCase.id, {
+                        status: nextStatus,
+                      });
+                      applyDoc(updated);
+                      await refreshWorkspace();
+                    }}
+                  />
+                )}
+              </div>
+
+              {viewMode === "case" && activeCase?.archived && (
+                <div className="ws-archive">
+                  Archived · sending disabled
+                  <button
+                    className="s-btn"
+                    onClick={() =>
+                      void studio
+                        .updateCase(activeCase.id, { archived: false })
+                        .catch(fail)
+                    }
+                  >
+                    Restore session
+                  </button>
+                </div>
+              )}
+              {viewMode === "case" && activeCase && !activeCase.archived && (
+                <Composer
+                  external={
+                    boot.runtimes.find(
+                      (rt) =>
+                        rt.id === activeCase.defaultRuntimeId &&
+                        !rt.bundled &&
+                        !rt.useStudioProviders,
+                    )?.name
+                  }
+                  onQueue={async (op, id, text) => {
+                    await studio.queue(activeCase.id, op, id, text);
+                  }}
+                  onCommand={command}
+                  key={`composer-${activeCase.id}-${activeCase.defaultRuntimeId}`}
+                  c={activeCase}
+                  providers={boot.providers}
+                  onSendFollowup={async (
+                    message: string,
+                    files: SourceFile[],
+                    selection: SelectedModel | null,
+                    operationId: string,
+                  ) => {
+                    const previous = activeCase.runs
+                      .slice(activeCase.contextStart || 0)
+                      .findLast(
+                        (r) =>
+                          r.status === "completed" &&
+                          !["second_opinion", "handoff"].includes(r.kind) &&
+                          r.revision === activeCase.currentRevision,
+                      );
+                    const dest =
+                      selection?.providerId || activeCase.defaultProviderId;
+                    if (
+                      previous &&
+                      dest &&
+                      (previous.providerId !== dest ||
+                        previous.routeVersion !== selection?.routeVersion ||
+                        previous.model !==
+                          (selection?.model || activeCase.defaultModel)) &&
+                      !window.confirm(
+                        `Send to ${dest} · ${selection?.model || activeCase.defaultModel}? A new agent receives the current message and attachments, the scoped evidence and a bounded selection of prior questions and replies. Isolated opinions and previous attachments are excluded. Cancel and use Fresh context to exclude history.`,
+                      )
+                    )
+                      throw Error("Not sent. Your draft is still here.");
+                    await studio.submit(activeCase.id, {
+                      operationId,
+                      routeVersion: selection?.routeVersion,
+                      kind: "followup",
+                      revision: activeCase.currentRevision,
+                      question: message,
+                      attachments: files,
+                      providerId:
+                        selection?.providerId || activeCase.defaultProviderId,
+                      model: selection?.model || activeCase.defaultModel,
+                      consent: selection?.consent ?? false,
+                    });
+                  }}
+                  onStopActive={async () => {
+                    await studio.stopRun(activeCase.id);
+                  }}
+                  onChangeModel={async (selection) => {
+                    await studio.updateCase(activeCase.id, {
+                      defaultProviderId: selection.providerId,
+                      routeVersion: selection.routeVersion,
+                      defaultModel: selection.model,
+                    });
+                  }}
+                  onChangePermissionMode={async (mode: PermissionModeId) => {
+                    const updated = await studio.setPermissionMode(
+                      activeCase.id,
+                      mode,
+                    );
+                    applyDoc(updated);
+                  }}
+                  onOpenProfile={() => setDialog({ kind: "profile" })}
+                  onOpenProvidersSettings={() => openSettings("models")}
+                  onRefreshProviders={refreshWorkspace}
+                />
+              )}
+            </main>
+
+            {viewMode === "case" && activeCase && details && (
+              <>
+                {overlay && (
+                  <button
+                    type="button"
+                    className="shade"
+                    aria-label="Dismiss details"
+                    onClick={() => setDetails(false)}
+                  />
+                )}
+                <FieldDock
+                  key={activeCase.id}
+                  c={activeCase}
+                  page={dockPage}
+                  change={page}
+                  request={source}
+                  inspect={inspect}
+                  width={shownWidth}
+                  resize={resizeDock}
+                  overlay={overlay}
+                  close={() => setDetails(false)}
+                  plans={livePlans}
+                  tools={liveTools}
+                  permissions={
+                    pendingPermissions[activeCase.id] ??
+                    activeCase.pendingPermissions ??
+                    []
+                  }
+                  review={openReview}
+                  files={(view) => {
+                    targetFile(view);
+                    show("review");
+                  }}
+                  second={(revision) =>
+                    setDialog({ kind: "compare", revision })
+                  }
+                  jump={(runId) => {
+                    if (overlay) setDetails(false);
+                    setJump({
+                      caseId: activeCase.id,
+                      runId,
+                      seq: openSeq.current,
+                    });
+                  }}
+                >
+                  <Inspector
+                    c={activeCase}
+                    runtimes={boot.runtimes}
+                    openDialog={openDialog}
+                    onTogglePin={async () => {
+                      const updated = await studio.updateCase(activeCase.id, {
+                        pinned: !activeCase.pinned,
+                      });
+                      applyDoc(updated);
+                      await refreshWorkspace();
+                    }}
+                    onToggleSettled={async () => {
+                      const nextStatus =
+                        activeCase.status === "Settled" ? "Active" : "Settled";
+                      const updated = await studio.updateCase(activeCase.id, {
+                        status: nextStatus,
+                      });
+                      applyDoc(updated);
+                      await refreshWorkspace();
+                    }}
+                    onReuseSetup={() => {
+                      const cfg = activeCase.config;
+                      openNewSession(activeCase.projectId, activeCase.mode, {
+                        projectId: activeCase.projectId || "",
+                        mode: activeCase.mode,
+                        subject:
+                          cfg.subject === "Events" ||
+                          cfg.subject === "Workspace"
+                            ? "Web App"
+                            : (cfg.subject as RedSubject),
+                        machineId: cfg.machineId || "local",
+                        workspacePath:
+                          activeCase.mode === "Coding"
+                            ? cfg.workspacePath || ""
+                            : "",
+                        fieldWorkspacePath:
+                          activeCase.mode === "Coding"
+                            ? ""
+                            : cfg.workspacePath || "",
+                        permissionMode: activeCase.permissionMode || "default",
+                        target: cfg.target,
+                        loginLabel: cfg.loginLabel,
+                        includeSubdomains: cfg.includeSubdomains,
+                        probeHttp: false,
+                        notes: cfg.notes,
+                        sourceType:
+                          cfg.sourceType === "local_workspace" ||
+                          cfg.sourceType === "remote_workspace"
+                            ? "sample_stream"
+                            : cfg.sourceType,
+                        streamIndex: cfg.streamIndex,
+                        rangeIndex: cfg.rangeIndex,
+                        query: cfg.query,
+                        rawText: "",
+                        title: "",
+                        question: "",
+                        profileId: activeCase.profile.id,
+                        runtimeId: activeCase.defaultRuntimeId,
+                        files: [],
+                      });
+                    }}
+                    onRemoveFinding={async (findingId) => {
+                      const updated = await studio.removeFinding(
+                        activeCase.id,
+                        findingId,
+                      );
+                      applyDoc(updated);
+                      await refreshWorkspace();
+                    }}
+                  />
+                </FieldDock>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {note && (
+        <div role="status" className="ws-alert">
+          {note}
+          <button aria-label="Dismiss message" onClick={() => tell("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {surface === "catalog" && activeCase && (
+        <Catalog c={activeCase} boot={boot} onClose={() => show(null)} />
+      )}
+      {surface === "projects" && (
+        <ProjectSettings
+          boot={boot}
+          initialId={
+            viewMode === "setup" ? setupDraft?.projectId : activeCase?.projectId
+          }
+          onClose={() => show(null)}
+        />
+      )}
+      {surface === "search" && (
+        <Palette
+          cases={boot.cases.filter((c) => !c.archived)}
+          commands={commands}
+          onOpen={(id, runId) => void openCase(id, runId)}
+          onClose={() => show(null)}
+        />
+      )}
+      {surface === "review" && activeCase?.mode === "Coding" && (
+        <Files initial={fileView} c={activeCase} onClose={() => show(null)} />
+      )}
+      {(surface === "compare" ||
+        (surface === "review" && activeCase?.mode !== "Coding")) &&
+        activeCase && (
+          <Review
+            target={surface === "review" ? reviewTarget : undefined}
+            compare={surface === "compare"}
+            c={activeCase}
+            siblings={boot.cases.filter(
+              (c) =>
+                c.familyId === activeCase.familyId && c.id !== activeCase.id,
+            )}
+            onClose={() => show(null)}
+            onRefresh={refreshWorkspace}
+          />
+        )}
+      {(surface === "inbox" || surface === "archive") && (
+        <Modal
+          title={surface === "archive" ? "Archive" : "Inbox & approvals"}
+          close={() => show(null)}
+        >
+          <div className="ws-list">
+            {(() => {
+              const rows = boot.cases.filter((c) =>
+                surface === "archive"
+                  ? c.archived
+                  : !c.archived &&
+                    (c.needsApproval ||
+                      c.unread ||
+                      c.lastStatus === "interrupted" ||
+                      c.lastStatus === "failed"),
+              );
+              return !rows.length ? (
+                <p>
+                  {surface === "archive"
+                    ? "No archived conversations."
+                    : "You’re caught up."}
+                </p>
+              ) : (
+                rows.map((c) => (
+                  <button key={c.id} onClick={() => void openCase(c.id)}>
+                    {c.title}
+                    <small>
+                      {c.projectName || c.mode} ·{" "}
+                      {c.archived
+                        ? "View archived session"
+                        : c.needsApproval
+                          ? "Needs approval"
+                          : c.lastStatus || "Unread"}
+                    </small>
+                  </button>
+                ))
+              );
+            })()}
+          </div>
+        </Modal>
+      )}
+      {surface === "agents" && activeCase && (
+        <Modal title="Choose a runtime" close={() => show(null)}>
+          <div className="ws-list">
+            <p>
+              Changing runtimes starts fresh context with supervised
+              permissions. Existing history remains visible. Review the
+              destination before sending.
+            </p>
+            {boot.runtimes
+              .filter((r) => !r.referenceOnly)
+              .map((r) => (
+                <button
+                  key={r.id}
+                  disabled={
+                    !r.available || activeCase.defaultRuntimeId === r.id
+                  }
+                  onClick={() =>
+                    void studio
+                      .updateCase(activeCase.id, { defaultRuntimeId: r.id })
+                      .then(() => show(null))
+                      .catch(fail)
+                  }
+                >
+                  {r.name}
+                  <small>
+                    {!r.available
+                      ? "Unavailable"
+                      : r.id === activeCase.defaultRuntimeId
+                        ? "Current"
+                        : r.bundled || r.useStudioProviders
+                          ? "Studio providers"
+                          : "Uses its own provider"}
+                  </small>
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
+      {surface === "locate" &&
+      activeCase &&
+      activeCase.config.machineId &&
+      activeCase.config.machineId !== "local" ? (
+        <FolderBrowserModal
+          machine={
+            boot.machines.machines.find(
+              (m) => m.id === activeCase.config.machineId,
+            ) || {
+              id: activeCase.config.machineId,
+              kind: "ssh",
+              label: activeCase.config.machineLabel || activeCase.config.machineId,
+              host: activeCase.config.machineLabel || "",
+              user: "",
+              port: 22,
+              identityFile: "",
+              proxyJump: "",
+              knownHostsPolicy: "accept-new",
+              remoteRuntimePath: "",
+              defaultWorkspacePath: activeCase.config.workspacePath || "",
+              hasPassword: false,
+              status: "connected",
+              platform: null,
+              remoteHome: "",
+            }
+          }
+          initialPath={activeCase.config.workspacePath || ""}
+          onSelect={(chosenPath) => {
+            void studio
+              .relocate(activeCase.id, chosenPath, activeCase.config.machineId)
+              .then((result) => {
+                show(null);
+                if (!result) return;
+                applyDoc(result);
+                tell("Remote folder rebound and context reset.");
+              })
+              .catch(fail);
+          }}
+          onClose={() => show(null)}
+        />
+      ) : (
+        (surface === "reset" || surface === "locate") &&
+        activeCase && (
+          <Modal title="Start fresh context?" close={() => show(null)}>
+            <div className="ws-confirm">
+              This keeps your transcript and draft. Earlier replies will no
+              longer go to the agent. Permissions return to supervised.{" "}
+              {surface === "locate"
+                ? "Choose a new folder; no files are moved."
+                : "The current evidence stays pinned."}
+              <div>
+                <button className="s-btn" onClick={() => show(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    void (
+                      surface === "locate" ? studio.relocate : studio.fresh
+                    )(activeCase.id)
+                      .then((result) => {
+                        show(null);
+                        if (!result) return;
+                        tell("Context reset. Existing replies retained.");
+                      })
+                      .catch(fail)
+                  }
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )
+      )}
+      {dialog !== null && (
+        <Dialogs
+          topic={dialog}
+          close={() => setDialog(null)}
+          activeCase={activeCase}
+          projects={boot.projects}
+          runtimes={boot.runtimes}
+          providers={boot.providers}
+          filter={filter}
+          setFilter={setFilter}
+          onUpdatedCase={(next) => {
+            applyDoc(next);
+            void refreshWorkspace();
+          }}
+          onDeletedCase={async (caseId) => {
+            const res = await studio.deleteCase(caseId);
+            await refreshWorkspace();
+            if (
+              viewSeq !== openSeq.current ||
+              activeCaseIdRef.current !== caseId
+            )
+              return;
+            if (res.cases.length > 0) {
+              await openCase(res.cases[0].id);
+            } else {
+              setActiveCase(null);
+              openNewSession();
+            }
+          }}
+          onOpenSettings={(tab) => openSettings(tab || "models")}
+        />
+      )}
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

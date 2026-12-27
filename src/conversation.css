@@ -1,0 +1,963 @@
+/* Drost conversation lane. Keep the shared shell and setup controls untouched. */
+.drost-chat,
+.drost-compose .lane {
+  container-type: inline-size;
+}
+/* Keep the shell's theme, reading width, size and font preferences. */
+.thread.drost-chat {
+  font-size: var(--studio-message-size, 14.5px);
+  line-height: 1.58;
+  letter-spacing: -0.008em;
+}
+:is(.drost-chat, .drost-compose) :is(.code, code, pre, kbd) {
+  letter-spacing: 0;
+}
+:is(.drost-chat, .drost-compose) button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.drost-chat .run-block {
+  position: relative;
+  scroll-margin-block: 58px;
+  margin-top: 16px;
+}
+.drost-chat .run-block + .run-block {
+  margin-top: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.drost-chat .dc-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: 7px;
+  border-radius: 6px;
+}
+.drost-chat .question {
+  max-width: min(87%, 66ch);
+  font-size: inherit;
+  background: color-mix(in srgb, var(--bubble) 70%, var(--paper));
+  border: 1px solid var(--line);
+  border-radius: 10px 10px 3px 10px;
+  padding: 9px 13px;
+  margin-bottom: 0;
+}
+.drost-chat .draft {
+  padding-top: 9px;
+}
+.drost-chat .draft:first-child {
+  padding-top: 0;
+}
+.drost-chat .byline {
+  gap: 5px 8px;
+  line-height: 20px;
+}
+.drost-chat .byline b {
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+.drost-chat .byline .truncate {
+  max-width: 62%;
+  color: var(--muted);
+}
+.drost-chat .byline .code {
+  color: var(--accent);
+  font-size: 11px;
+}
+.drost-chat .byline .stop-pill {
+  flex: none;
+}
+.drost-chat .dc-run-info {
+  margin: 3px 0 0 25px;
+  color: var(--quiet);
+  font: 11.5px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.drost-chat .dc-run-info > div {
+  display: flex;
+  gap: 2px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.drost-chat .dc-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.drost-chat .dc-phase[data-state="running"] {
+  color: var(--accent);
+}
+.drost-chat .dc-phase:is([data-state="approval"], [data-state="interrupted"]) {
+  color: var(--color-warning);
+}
+.drost-chat .dc-phase[data-state="failed"] {
+  color: var(--Red, #ff9989);
+}
+.drost-chat .dc-phase .dot {
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drost-chat .dc-phase[data-state="running"] .dot {
+    animation: dc-breathe 1.8s ease-in-out infinite;
+  }
+}
+@keyframes dc-breathe {
+  50% {
+    opacity: 0.42;
+  }
+}
+.drost-chat .dc-run-info p {
+  padding-left: 9px;
+  border-left: 1px solid var(--edge);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.drost-chat .streaming-wait {
+  color: var(--muted);
+  margin-left: 25px;
+}
+.drost-chat .dc-attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 7px;
+}
+.drost-chat .dc-prompt .dc-actions {
+  justify-content: flex-end;
+}
+.drost-chat .dc-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  margin: 3px -6px 0;
+}
+.drost-chat .dc-actions:empty {
+  display: none;
+}
+.drost-chat .dc-actions button {
+  color: inherit;
+  border-radius: 5px;
+  padding: 4px 6px;
+  min-height: 24px;
+  font: 11.5px/1.35 var(--sans);
+  gap: 5px;
+}
+/* Reserve space for the controls: no text jump, keyboard and touch still work. */
+@media (hover: hover) and (pointer: fine) {
+  .drost-chat :is(.dc-prompt, .draft):not(:hover, :focus-within) > .dc-actions {
+    opacity: 0;
+  }
+  .drost-compose
+    .dc-queue-row:not(:hover, :focus-within, :has(textarea))
+    .icon {
+    opacity: 0.48;
+  }
+}
+.drost-chat
+  :is(.dc-actions, .snippet, .tool-detail-label)
+  button:is(:hover, :focus-visible),
+.drost-compose .tools > .icon:is(:hover, :focus-visible):not(:disabled),
+.drost-compose .dc-hints button:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--color-accent-soft);
+}
+
+/* Compact source context. The distribution and record list live in the inspector. */
+.drost-chat .snapshot {
+  background: transparent;
+  margin-top: 4px;
+  border: 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  overflow: visible;
+  font-size: 12px;
+  color: var(--muted);
+  padding-block: 5px;
+}
+.drost-chat .dc-source-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drost-chat .dc-source-line button {
+  flex: none;
+}
+.drost-chat .dc-source-line .dc-inspect {
+  font: 500 11.5px var(--mono);
+  color: var(--accent);
+}
+.drost-chat .snapshot .split,
+.drost-chat .snapshot-actions,
+.drost-chat .log > div {
+  flex-wrap: wrap;
+}
+.drost-chat .snapshot-actions {
+  border-top: 0;
+  gap: 2px 10px;
+  padding: 2px 0 0;
+}
+.drost-chat .snapshot-actions > span {
+  flex: 1 1 185px;
+  margin-left: 6px;
+  font-size: 11.5px;
+}
+.drost-chat :is(.snapshot-actions, .dc-source-line) button {
+  border-radius: 5px;
+  font-size: 12px;
+  min-height: 26px;
+  gap: 5px;
+  padding: 4px 6px;
+}
+.drost-chat .coding-banner .graph {
+  padding: 4px 6px;
+}
+.drost-chat .coding-banner .caption {
+  margin-top: 4px;
+}
+.drost-chat .coding-empty {
+  background: none;
+  border: 0;
+  padding: 6px;
+  gap: 9px;
+}
+.drost-chat .ref-bar {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.drost-chat .ref {
+  gap: 4px;
+}
+.drost-chat :is(.provenance-ok, .provenance-warn) {
+  background: none;
+  padding: 2px 4px;
+  font-size: 11.5px;
+}
+.drost-chat .accept-btn {
+  border-radius: 5px;
+  border-color: var(--line);
+  background: none;
+}
+.drost-chat .status {
+  margin-top: 5px;
+}
+
+/* Steps are rows, not nested cards. Only details scroll; approvals stay in flow. */
+.drost-chat :is(.tool-list, .thought-row) {
+  border-left: 1px solid var(--edge);
+  padding-left: 5px;
+  margin: 9px 0 0 7px;
+  gap: 1px;
+}
+.drost-chat .thought-row + .tool-list {
+  margin-top: 0;
+}
+.drost-chat .tool-name {
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drost-chat .tool-row-head {
+  justify-content: flex-start;
+  padding: 4px 7px;
+  border-radius: 4px;
+  min-height: 26px;
+}
+.drost-chat .tool-row-head[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.drost-chat .tool-row-head:disabled {
+  opacity: 1;
+}
+.drost-chat .dc-tool-status {
+  margin-left: auto;
+  font-size: 11px;
+}
+.drost-chat .tool-row-body {
+  margin: 5px 0 8px 8px;
+  border: 0;
+  padding-left: 8px;
+  gap: 5px;
+  color: var(--muted);
+}
+.drost-chat .tool-detail-label {
+  margin: 0;
+  padding-left: 2px;
+  gap: 3px;
+  color: var(--muted);
+  font: 500 11px/1.4 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.drost-chat .tool-detail-label button {
+  font: 11.5px var(--sans);
+  padding: 5px 7px;
+  border-radius: 4px;
+}
+.drost-chat :is(.tool-pre, .perm-card-code) {
+  padding: 9px 11px;
+  border-radius: 5px;
+  font: 12.5px/1.56 var(--mono);
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.drost-chat .tool-pre[data-wrap="false"] {
+  white-space: pre;
+}
+.drost-chat .thought-pre {
+  font: 13px/1.55 var(--sans);
+}
+.drost-chat .dc-failed .tool-pre {
+  border-left-color: var(--color-danger);
+}
+.drost-chat .perm-card {
+  scroll-margin-block: 60px;
+  border-radius: 7px;
+  border-left: 2px solid var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 6%, var(--card));
+  gap: 8px;
+}
+.drost-chat .perm-card-code {
+  max-height: min(160px, 24dvh);
+}
+.drost-chat .run-alert button {
+  flex: none;
+}
+
+/* Markdown and inert file/code previews. */
+.answer.drost-md {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  line-height: 1.58;
+}
+.drost-chat .question .drost-md,
+.drost-compose .dc-preview .drost-md {
+  margin-top: 0;
+}
+.answer.drost-md > :first-child {
+  margin-top: 0;
+}
+.answer.drost-md > :last-child {
+  margin-bottom: 0;
+}
+.answer.drost-md p,
+.answer.drost-md li,
+.answer.drost-md blockquote {
+  white-space: pre-wrap;
+}
+.answer.drost-md :is(p, ul, ol, blockquote, .md-table) {
+  margin: 0.6em 0;
+}
+.answer.drost-md :is(ul, ol) {
+  padding-left: 1.45em;
+}
+.answer.drost-md li + li {
+  margin-top: 3px;
+}
+.answer.drost-md li::marker {
+  color: var(--accent);
+}
+.answer.drost-md strong {
+  font-weight: 610;
+}
+.answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
+  font: 610 1.03em/1.42 var(--sans);
+  letter-spacing: -0.018em;
+  margin: 1.1em 0 0.4em;
+}
+.answer.drost-md h1 {
+  font-size: 1.32em;
+}
+.answer.drost-md h2 {
+  font-size: 1.17em;
+}
+.answer.drost-md hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 16px 0;
+}
+.answer.drost-md blockquote {
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+  padding: 3px 12px;
+  background: var(--color-accent-soft);
+  border-radius: 0 4px 4px 0;
+}
+.answer.drost-md .md-url {
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.answer.drost-md :not(pre) > code {
+  font: 0.89em/1.5 var(--mono);
+  padding: 1px 4px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.answer.drost-md .snippet {
+  margin-block: 0.8em;
+  border-color: var(--line);
+  border-radius: 7px;
+}
+.answer.drost-md .snippet .split {
+  padding: 3px 5px 3px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  gap: 3px;
+  font: 11.5px var(--mono);
+}
+.answer.drost-md .snippet pre {
+  max-height: 52dvh;
+  padding: 11px 13px;
+  font: 0.88em/1.6 var(--mono);
+  letter-spacing: 0;
+}
+.answer.drost-md .snippet button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.drost-chat .cite-pill {
+  font-size: 0.82em;
+  border-radius: 4px;
+  padding: 0 4px;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.drost-chat .cite-pill:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.answer.drost-md .snippet code {
+  font: inherit;
+}
+.answer.drost-md .snippet .md-wrap {
+  white-space: pre-wrap;
+}
+.answer.drost-md .snippet button {
+  font: 11.5px var(--sans);
+  padding: 5px 7px;
+  flex: none;
+}
+.answer.drost-md .md-table {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.answer.drost-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  overflow-wrap: normal;
+  text-align: left;
+}
+.answer.drost-md :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.answer.drost-md th {
+  color: var(--muted);
+  font-weight: 560;
+  background: var(--hover);
+}
+.answer.drost-md tr:last-child td {
+  border: none;
+}
+.dc-file-preview {
+  overflow-wrap: anywhere;
+}
+.dc-file-preview .copy-text {
+  flex: none;
+}
+.dc-file-preview pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  max-height: 56dvh;
+  font: 12px/1.65 var(--mono);
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+/* Zero-height sticky overlays don't reflow the scrolled transcript. */
+.drost-chat .dc-find,
+.drost-chat .dc-latest {
+  position: sticky;
+  height: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.drost-chat .dc-find {
+  top: 9px;
+}
+.drost-chat .dc-latest {
+  bottom: 0;
+  justify-content: center;
+  align-items: flex-end;
+}
+.drost-chat .dc-find > div,
+.drost-chat .dc-latest > button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  box-shadow: 0 5px 20px #0006;
+  color: var(--muted);
+  font-size: 12px;
+}
+.drost-chat .dc-latest > button {
+  padding: 7px 12px;
+  border-radius: 30px;
+  margin-bottom: 7px;
+  gap: 6px;
+  color: var(--ink);
+}
+.drost-chat .dc-latest > button:hover {
+  background: var(--bubble);
+  border-color: var(--accent);
+}
+.drost-chat .dc-find > div {
+  max-width: 100%;
+  padding: 4px 6px 4px 11px;
+  border-radius: 12px;
+}
+.drost-chat .dc-find input {
+  width: 168px;
+  padding: 3px 5px;
+  outline: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+.drost-chat .dc-find span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.drost-chat ::highlight(drost-results) {
+  background: #ffe67b66;
+  color: var(--ink);
+}
+.drost-chat ::highlight(drost-current) {
+  background: var(--color-warning);
+  color: #181209;
+}
+
+/* Pinned composer, menus, queue and prompt library. */
+.composer-wrap.drost-compose {
+  padding-block: 6px 8px;
+  flex: none;
+}
+.drost-compose .composer {
+  position: relative;
+  background: var(--card);
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 6%);
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
+}
+.drost-compose .composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 53%, var(--edge));
+  box-shadow: 0 0 0 2px var(--color-accent-soft);
+}
+.drost-compose .composer > textarea {
+  /* Reflow with the lane when the dock opens, not just on the next key. */
+  field-sizing: content;
+  min-height: 42px;
+  max-height: min(148px, 22dvh);
+  padding: 11px 13px 5px;
+  font-size: var(--studio-message-size, 14px);
+  line-height: 1.55;
+  letter-spacing: -0.006em;
+  caret-color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.drost-compose .tools {
+  min-height: 39px;
+  padding: 1px 7px 7px;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.drost-compose .tools > .icon,
+.drost-compose .runtime,
+.drost-compose .tools .mp-trigger.compact {
+  height: 28px;
+  border-radius: 5px;
+  gap: 5px;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.drost-compose .tools > .icon {
+  width: 28px;
+}
+.drost-compose .runtime {
+  max-width: 19%;
+}
+.drost-compose .tools .mp-wrap {
+  max-width: 38%;
+}
+.drost-compose .tools .mp-popover {
+  max-height: min(490px, 65dvh);
+  overflow: auto;
+}
+.drost-compose .composer-files {
+  overflow: auto;
+  max-height: 12dvh;
+  padding: 9px 10px 0;
+}
+:is(.drost-chat, .drost-compose) .file-chip {
+  max-width: min(215px, 100%);
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+:is(.drost-chat, .drost-compose) .file-chip button:first-child {
+  color: var(--ink);
+}
+.drost-compose .dc-preview {
+  min-height: 50px;
+  max-height: 25dvh;
+  overflow: auto;
+  padding: 10px 13px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--studio-message-size, 14px);
+}
+.drost-compose .dc-preview::before {
+  content: "Preview";
+  font: 11px var(--mono);
+  color: var(--accent);
+  display: block;
+  margin-bottom: 5px;
+}
+.drost-compose .send {
+  border-radius: 7px;
+  width: 29px;
+  height: 29px;
+  margin-left: 3px;
+}
+.drost-compose .send svg {
+  stroke-width: 2;
+}
+.drost-compose .send:disabled {
+  background: var(--hover);
+  color: var(--quiet);
+}
+.drost-compose .send.dc-stop {
+  color: var(--Red, #ff9989);
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 32%, transparent);
+}
+.drost-compose .send.dc-stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger) 17%, transparent);
+  color: var(--Red, #ff9989);
+}
+.drost-compose .dc-drop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1px dashed var(--accent);
+  border-radius: inherit;
+  color: var(--accent);
+  z-index: 32;
+  pointer-events: none;
+}
+.drost-compose .dc-hints,
+.drost-compose .dc-locked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  color: var(--quiet);
+  font-size: 11.5px;
+  line-height: 1.4;
+  padding: 4px 4px 0;
+  min-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.drost-compose .dc-hints button {
+  padding: 3px 5px;
+  min-height: 24px;
+  border-radius: 4px;
+  gap: 4px;
+}
+.drost-compose .dc-hints kbd {
+  font: 500 12px var(--mono);
+  color: var(--accent);
+}
+.drost-compose .dc-locked {
+  justify-content: center;
+  padding: 10px;
+  font-size: 13px;
+}
+.drost-compose .dc-commands {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  inset-inline: 0 auto;
+  width: min(420px, 100%);
+  z-index: 20;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+.drost-compose .dc-command-head {
+  padding: 7px 12px;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.drost-compose .dc-commands [role="listbox"]:not(:empty) {
+  border-top: 1px solid var(--line);
+  max-height: min(32dvh, 254px);
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 4px;
+}
+.drost-compose .dc-command {
+  display: flex;
+  width: 100%;
+  font-size: 12.5px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  justify-content: flex-start;
+  color: var(--muted);
+}
+.drost-compose .dc-command .code {
+  min-width: 88px;
+  color: var(--accent);
+}
+.drost-compose .dc-command[aria-selected="true"],
+.dc-library .dc-tabs [aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  color: var(--ink);
+}
+.drost-compose .dc-command[aria-selected="true"] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+:is(.drost-compose, .dc-library) .dc-warning {
+  margin: 5px 0;
+  overflow: auto;
+  max-height: 10dvh;
+  overflow-wrap: anywhere;
+  color: var(--Red, #ffab9e);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+.drost-compose .dc-warning button {
+  flex: none;
+}
+.drost-compose .dc-queue {
+  padding: 2px 4px;
+  margin-bottom: 5px;
+  border-top: 1px solid var(--edge);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.drost-compose .dc-queue > .split button {
+  padding: 5px 6px;
+  gap: 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 520;
+}
+.drost-compose .dc-queue > .split button:last-child {
+  color: var(--accent);
+  flex: none;
+}
+.drost-compose .dc-queue-items {
+  max-height: min(19dvh, 180px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drost-compose .dc-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 3px 5px 6px;
+  border-top: 1px solid var(--line);
+}
+.drost-compose .dc-queue-row .icon {
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+}
+.drost-compose .dc-queue-row .icon:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--accent);
+}
+.drost-compose .dc-queue-row .code {
+  margin-right: 6px;
+  color: var(--quiet);
+}
+.drost-compose .dc-queue-row .caption {
+  font-size: 11.5px;
+  color: var(--quiet);
+}
+.drost-compose .dc-queue-row textarea {
+  display: block;
+  width: 100%;
+  max-height: 12dvh;
+  padding: 5px 7px;
+  margin: 3px 0;
+  border-radius: 5px;
+  background: var(--side);
+  resize: vertical;
+}
+.dc-library {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dc-library .dc-tabs {
+  display: flex;
+  gap: 3px;
+}
+.dc-library .dc-tabs button {
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dc-library .s-btn {
+  flex: none;
+}
+.dc-library p {
+  margin: 0 0 2px 4px;
+}
+.dc-library .dc-saved {
+  max-height: 41dvh;
+  overflow: auto;
+}
+.dc-library .dc-saved .split {
+  border-top: 1px solid var(--line);
+  gap: 4px;
+}
+.dc-library .dc-saved button.grow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 10px;
+  font-size: 13px;
+}
+.dc-library .dc-saved button.grow span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@container (max-width: 600px) {
+  .drost-compose .runtime span {
+    display: none;
+  }
+  .drost-compose .runtime {
+    flex: none;
+  }
+  .drost-compose .tools {
+    gap: 1px;
+  }
+  .drost-compose .tools .mp-wrap {
+    position: static;
+  }
+  .drost-compose .tools .mp-popover {
+    right: 0;
+    max-width: 100%;
+    bottom: 43px;
+  }
+  .drost-compose .tools .mp-trigger.compact {
+    padding-inline: 4px;
+  }
+  .drost-chat .snapshot-actions {
+    gap: 3px;
+  }
+  .drost-compose #dc-compose-help > span {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .drost-chat .question {
+    max-width: 94%;
+  }
+  .drost-chat .dc-run-info,
+  .drost-chat .streaming-wait {
+    margin-left: 0;
+  }
+  .drost-chat .byline {
+    flex-wrap: wrap;
+  }
+  .drost-chat .byline .truncate {
+    max-width: 42%;
+  }
+  .drost-chat .tool-row-body {
+    margin-left: 0;
+    padding-left: 2px;
+  }
+  .drost-compose .tools .runtime {
+    padding-inline: 3px;
+  }
+  .drost-compose .tools .mp-trigger.compact {
+    gap: 3px;
+  }
+  .drost-compose .tools .mp-trigger.compact > svg:last-child {
+    display: none;
+  }
+  .drost-compose .tools .mp-wrap:has(.perm-trigger) {
+    flex: none;
+  }
+  .drost-compose .perm-trigger .truncate {
+    display: none;
+  }
+  .drost-compose .dc-hints {
+    gap: 1px;
+    padding-inline: 0;
+  }
+  .drost-compose .dc-hints:has(button) #dc-compose-help {
+    display: none;
+  }
+  .drost-compose .dc-hints button,
+  .drost-chat .dc-actions button {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 700px) {
+  .composer-wrap.drost-compose {
+    padding-block: 4px;
+  }
+  .drost-compose .composer > textarea {
+    padding-top: 8px;
+    min-height: 36px;
+    max-height: 17dvh;
+  }
+  .drost-compose .dc-preview {
+    max-height: 17dvh;
+  }
+  .drost-compose .tools {
+    padding-bottom: 5px;
+    min-height: 35px;
+  }
+  .drost-compose .dc-hints {
+    padding-top: 1px;
+    min-height: 24px;
+  }
+}

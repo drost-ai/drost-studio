@@ -1,0 +1,397 @@
+/* Keep Studio's native dark palettes intact. Override Graphite's local tokens
+   as well as :root so light mode works inside the shell and in dialogs. */
+:root[data-studio-color="light"] {
+  color-scheme: light;
+  --color-background: #f6f8f9;
+  --color-surface: #edf1f3;
+  --color-surface-elevated: #fff;
+  --color-foreground: #182530;
+  --color-foreground-muted: #465968;
+  --color-foreground-subtle: #566a78;
+  --color-border: #d3dce0;
+  --color-border-strong: #bac8ce;
+  --color-accent: #006b68;
+  --color-accent-strong: #005651;
+  --color-accent-soft: #00797015;
+  --color-verified: #216239;
+  --color-success: #216239;
+  --color-warning: #875000;
+  --color-danger: #ad301a;
+  --Red: var(--color-danger);
+  --muted: var(--color-foreground-muted);
+  --quiet: var(--color-foreground-subtle);
+  --hover: #2943560e;
+  accent-color: var(--accent);
+}
+:root[data-studio-color="light"],
+:root[data-studio-color="light"] .app.graphite {
+  --paper: var(--color-background);
+  --side: var(--color-surface);
+  --card: var(--color-surface-elevated);
+  --edge: var(--color-border-strong);
+  --line: var(--color-border);
+  --bubble: #e2ebf0;
+}
+:root[data-studio-color="light"] * {
+  scrollbar-color: #b5c4cc transparent;
+}
+:root[data-studio-color="light"] ::selection,
+:root[data-studio-color="light"] .primary {
+  color: white;
+}
+:root[data-studio-color="light"]
+  :is(
+    .Red,
+    .sev-critical,
+    .sev-high,
+    .provider-note.err,
+    .run-alert,
+    .danger-icon,
+    .s-btn.danger,
+    .settings-toast.err,
+    .nav-notice[role="alert"],
+    .nav-danger,
+    .fr-line[data-sign="-"]
+  ),
+:root[data-studio-color="light"] .modes button[aria-pressed="true"]:has(.Red) {
+  color: var(--Red);
+}
+:root[data-studio-color="light"] :is(.Blue, .sev-low, .sev-info),
+:root[data-studio-color="light"] .modes button[aria-pressed="true"]:has(.Blue) {
+  color: #075c8b;
+}
+:root[data-studio-color="light"] :is(.sev-medium, .perm-warn, .fr-directory, .fr-dialog mark) {
+  color: var(--color-warning);
+}
+:root[data-studio-color="light"] .fr-line[data-sign="+"] {
+  color: var(--color-verified);
+}
+:root[data-studio-color="light"] .tint0 {
+  --tint: #086c65;
+}
+:root[data-studio-color="light"] .tint1 {
+  --tint: #71459a;
+}
+:root[data-studio-color="light"] .tint2 {
+  --tint: #864805;
+}
+:root[data-studio-color="light"] .tint3 {
+  --tint: #285f9b;
+}
+:root[data-studio-color="light"] .session[aria-current] {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-studio-color="light"] .composer:focus-within {
+  border-color: var(--accent);
+}
+:root[data-studio-color="light"] .mp-popover {
+  box-shadow: 0 12px 32px #13253325;
+}
+:root[data-studio-color="light"] .select [role="switch"][aria-checked="true"] i {
+  background: white;
+}
+:root[data-studio-color="light"] :is(.send:disabled, .icon:hover:not(:disabled)) {
+  background: var(--hover);
+}
+
+:root[data-studio-motion="reduce"] *,
+:root[data-studio-motion="reduce"] *::before,
+:root[data-studio-motion="reduce"] *::after {
+  scroll-behavior: auto !important;
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-studio-motion="system"] * {
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-studio-font="system"] {
+  --sans: system-ui, sans-serif;
+  --font-display: var(--sans);
+}
+:root[data-studio-font="mono"] :is(.question, .answer, .composer textarea, .setup-textarea) {
+  font-family: var(--mono);
+}
+:root[data-studio-size="large"] {
+  --studio-message-size: 17px;
+}
+:root[data-studio-size="small"] {
+  --studio-message-size: 13px;
+}
+:root:is([data-studio-size="large"], [data-studio-size="small"])
+  :is(.thread, .question, .composer textarea, .setup-textarea) {
+  font-size: var(--studio-message-size);
+  line-height: 1.6;
+}
+:root[data-studio-width="focused"] .lane {
+  max-width: 38rem;
+}
+:root[data-studio-width="wide"] .lane {
+  max-width: 62rem;
+}
+:root[data-studio-width="full"] .lane {
+  max-width: none;
+}
+:root[data-studio-density="compact"] .session {
+  gap: 0;
+  padding-block: 4px;
+  margin-bottom: 2px;
+}
+:root[data-studio-density="compact"] .run-block {
+  margin-top: 10px;
+}
+:root[data-studio-density="compact"] .draft {
+  padding-top: 10px;
+}
+:root[data-studio-density="compact"] .question {
+  padding: 7px 12px;
+}
+:root[data-studio-density="compact"] .tool-row-head {
+  padding-block: 2px;
+}
+:root[data-studio-density="compact"] .settings-card {
+  gap: 9px;
+  padding: 14px 16px;
+}
+/* Only hide inline previews. Names, status, expansion controls, tool details,
+   permission prompts, stop buttons and error messages stay accessible. */
+:root[data-studio-tool-targets="false"]
+  .tool-row
+  .tool-row-head[aria-expanded="false"]
+  .tool-target,
+:root[data-studio-reasoning="false"]
+  .thought-row
+  .thought-head[aria-expanded="false"]
+  .tool-target {
+  display: none;
+}
+
+.mp-choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.mp-choice .mp-option {
+  flex: 1;
+  min-width: 0;
+}
+.mp-choice .mp-star {
+  color: var(--quiet);
+  padding: 7px;
+  flex: none;
+}
+.mp-choice .mp-star[aria-pressed="true"] {
+  color: var(--accent);
+}
+.pref-models {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.pref-models .s-btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.studio-welcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 528px;
+  padding: 6px 8px 6px 14px;
+  margin: 0 auto 12px;
+  background: var(--color-accent-soft);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.studio-welcome details {
+  flex: 1;
+  padding: 5px 0;
+}
+.studio-welcome summary {
+  color: var(--accent);
+  font-weight: 550;
+  cursor: pointer;
+}
+.start-guide {
+  margin: 10px 0;
+  color: var(--muted);
+  padding-left: 20px;
+  font-size: 13px;
+}
+.start-guide li + li {
+  margin-top: 6px;
+}
+
+.settings-work .settings-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.settings-work .settings-tab {
+  padding-inline: 10px;
+}
+.pref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+}
+.pref-grid label,
+.usage-prices label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  min-width: 0;
+}
+.pref-themes {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+}
+.pref-themes .radio-card {
+  align-items: center;
+  font-size: 13px;
+}
+.pref-themes .radio-card input {
+  margin: 0;
+}
+.pref-theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+}
+.pref-theme-dot.midnight {
+  background: #0b0d10;
+}
+.pref-theme-dot.graphite {
+  background: #323948;
+}
+.pref-theme-dot.light {
+  background: #fff;
+}
+.pref-theme-dot.system {
+  background: linear-gradient(90deg, #323948 50%, #fff 50%);
+}
+.pref-toggle,
+.shortcut-row,
+.diagnostic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.pref-toggle {
+  cursor: pointer;
+}
+.pref-toggle input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.pref-toggle small,
+.diagnostic-row small {
+  display: block;
+  margin-top: 2px;
+}
+.shortcut-row {
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+.shortcut-row button.s-btn {
+  min-width: 128px;
+}
+.shortcut-row button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.diagnostic-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.diagnostic-row + .diagnostic-row {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.diagnostic-runtime {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.diagnostic-runtime summary {
+  cursor: pointer;
+}
+.diagnostic-runtime .cap-list {
+  margin-block: 9px;
+}
+.usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.usage-totals div {
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.usage-totals strong {
+  display: block;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-scroll {
+  overflow: auto;
+  max-height: 52vh;
+}
+.usage-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-scroll :is(td, th) {
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  padding: 9px 7px;
+  white-space: nowrap;
+}
+.usage-scroll th {
+  font-weight: 530;
+}
+.usage-scroll th:first-child {
+  text-align: left;
+  min-width: 130px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.usage-scroll thead th {
+  color: var(--muted);
+  background: var(--card);
+  position: sticky;
+  top: 0;
+}
+.usage-scroll tbody tr:hover {
+  background: var(--hover);
+}
+.usage-scroll small {
+  display: block;
+  font-size: 11px;
+}
+.usage-prices {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.usage-prices label {
+  flex: 1 0 105px;
+  max-width: 100%;
+}
+.usage-prices label:first-child {
+  flex-basis: 190px;
+}
+.usage-prices .s-btn {
+  min-height: 35px;
+}

@@ -1,0 +1,675 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { _electron as electron } from "playwright-core";
+import electronBinary from "electron";
+
+const pkgPath = process.argv[2];
+const tempRoot = await mkdtemp(join(tmpdir(), "drost-studio-e2e-"));
+const fakeHome = join(tempRoot, "home");
+const userDataDir = join(tempRoot, "userdata");
+const sampleWorkspace = join(tempRoot, "dogfood-repo");
+await mkdir(fakeHome, { recursive: true });
+await mkdir(userDataDir, { recursive: true });
+await mkdir(sampleWorkspace, { recursive: true });
+await writeFile(
+  join(sampleWorkspace, "README.md"),
+  "# Dogfooding Agent Core Rust\nWorkspace tools work end-to-end!\n",
+  "utf8",
+);
+const screens = await mkdtemp(
+  `release/06-${pkgPath ? "bundle" : "source"}-screens-`,
+);
+console.log("Screenshots:", screens);
+
+const providerRequests = [];
+
+function sseTextStream(model, text, reasoningChunks = 0) {
+  const frame = (delta, finish = null) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-e2e",
+      object: "chat.completion.chunk",
+      model,
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+  let out = frame({ role: "assistant" });
+  for (let i = 0; i < reasoningChunks; i++) {
+    out += frame({
+      reasoning_content:
+        i === 0 ? "Synthesizing workspace findings. " : "step ",
+    });
+  }
+  out += frame({ content: text });
+  out += frame({}, "stop");
+  out += "data: [DONE]\n\n";
+  return out;
+}
+
+function sseToolCallStream(model, introText, callId, toolName, argsObj) {
+  const frame = (delta, finish = null) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-tool",
+      object: "chat.completion.chunk",
+      model,
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+  return (
+    frame({
+      role: "assistant",
+      ...(introText ? { content: introText } : {}),
+      tool_calls: [
+        {
+          index: 0,
+          id: callId,
+          type: "function",
+          function: {
+            name: toolName,
+            arguments: JSON.stringify(argsObj),
+          },
+        },
+      ],
+    }) +
+    frame({}, "tool_calls") +
+    "data: [DONE]\n\n"
+  );
+}
+
+const server = createServer(async (req, res) => {
+  const path = (req.url || "").split("?")[0];
+  if (req.method === "GET" && path.endsWith("/models")) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        data: [
+          { id: "drost-cyber-pro" },
+          { id: "drost-independent-v2" },
+          { id: "text-embedding-ada-002" },
+        ],
+      }),
+    );
+    return;
+  }
+
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  const body = JSON.parse(raw);
+  providerRequests.push({ path, headers: req.headers, body });
+
+  const promptText = JSON.stringify(body.messages);
+  const hasWorkspaceTools =
+    Array.isArray(body.tools) &&
+    body.tools.some((t) => t.function?.name === "Read");
+
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    connection: "close",
+  });
+
+  if (hasWorkspaceTools) {
+    const toolResults = body.messages.filter((m) => m.role === "tool");
+    if (toolResults.length === 0) {
+      res.end(
+        sseToolCallStream(
+          body.model,
+          "Inspecting workspace README…",
+          "call_read_1",
+          "Read",
+          { path: join(sampleWorkspace, "README.md") },
+        ),
+      );
+      return;
+    }
+    if (toolResults.length === 1) {
+      assert(promptText.includes("Workspace tools work end-to-end!"));
+      res.end(
+        sseToolCallStream(body.model, "", "call_bash_2", "Bash", {
+          command: "printf 'approved-by-user' > verified.txt",
+        }),
+      );
+      return;
+    }
+    // Round 3: emit 300 reasoning chunks (> 256 partial cap!) before final synthesis text
+    res.end(
+      sseTextStream(
+        body.model,
+        "Read README.md and ran approved Bash check via Agent Core Rust: Workspace tools work end-to-end!",
+        300,
+      ),
+    );
+    return;
+  }
+
+  let answer;
+  if (promptText.includes("drost.red.webapp-review")) {
+    if (promptText.includes("Follow-up question")) {
+      answer =
+        "Follow-up assessment on [E1#001] and [E1#002]: enforce Strict-Transport-Security and restrict /admin origin.";
+    } else {
+      answer =
+        "Red Web App assessment for app.internal ([E1#001]) and nginx.conf ([E1#file-1]): missing CSP and permissive session cookie policy.";
+    }
+  } else if (promptText.includes("FROZEN EVIDENCE VIEW E2")) {
+    answer =
+      "Refreshed Blue analysis on E2: 129 total events including late arrival [E2#129] and baseline [E2#001].";
+  } else if (body.model === "drost-independent-v2") {
+    answer =
+      "Second opinion on frozen E1: verified 120 completed and 8 rejected (128 events total), including [E1#001] and [E1#015]. I would review the surrounding events before escalating.";
+  } else {
+    answer =
+      "Primary Blue event review on E1: 128 events (120 completed, 8 rejected) across 09:00 – 09:15 UTC. \n\n**What stands out**\n\n- A sign-in was rejected when an MFA challenge expired [E1#015].\n- An earlier sign-in completed with WebAuthn [E1#001].\n\nThe rejected challenge alone does not establish an account takeover.";
+  }
+
+  res.end(sseTextStream(body.model, answer));
+});
+
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const mockProviderUrl = `http://127.0.0.1:${server.address().port}/v1`;
+
+const env = { HOME: fakeHome, TMPDIR: tempRoot };
+for (const k of ["USER", "PATH", "LANG", "SHELL", "LOGNAME"]) {
+  if (process.env[k]) env[k] = process.env[k];
+}
+
+const launch = () =>
+  electron.launch({
+    executablePath: pkgPath
+      ? resolve(pkgPath, "Contents/MacOS/Drost Studio")
+      : electronBinary,
+    args: [
+      ...(pkgPath ? [] : ["."]),
+      `--user-data-dir=${userDataDir}`,
+      "--use-mock-keychain",
+    ],
+    env,
+    timeout: 18000,
+  });
+
+let app;
+try {
+  app = await launch();
+  const p = await app.firstWindow({ timeout: 12000 });
+  p.setDefaultTimeout(12000);
+
+  const errors = [];
+  const externalRequests = [];
+  p.on("pageerror", (e) => errors.push(String(e)));
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  p.on("request", (r) => {
+    if (!r.url().startsWith("file:")) externalRequests.push(r.url());
+  });
+
+  await p.evaluate(() => document.fonts.ready);
+  assert.equal(await p.title(), "Drost Studio");
+  assert.equal(await p.evaluate(() => typeof window.require), "undefined");
+
+  const shot = async (name) =>
+    p.screenshot({
+      path: `${screens}/${name}.png`,
+      scale: "css",
+      animations: "disabled",
+    });
+  const button = (name, root = p) =>
+    root.getByRole("button", { name, exact: true });
+  const size = async (w, h) => {
+    await app.evaluate(
+      ({ BrowserWindow }, [w, h]) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+      [w, h],
+    );
+    await p.waitForFunction(
+      ([w, h]) => innerWidth === w && innerHeight === h,
+      [w, h],
+    );
+  };
+  const fits = async (selector) => {
+    const bad = await p
+      .locator(selector)
+      .evaluateAll((els) =>
+        els
+          .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 2)
+          .map((e) => [e.className, e.clientWidth, e.scrollWidth]),
+      );
+    assert.deepEqual(bad, []);
+  };
+  const dock = p.locator(".fd");
+  const msg = p.getByRole("textbox", { name: "Message", exact: true });
+  await p.getByRole("heading", { name: "New session" }).waitFor();
+  await shot("studio-00-launch");
+  // 1. Verify NO fake projects, NO "Start Red session" / "Start Blue session", and 3 New Session modes!
+  const initialBody = await p.locator("body").innerText();
+  for (const banned of [
+    "Atlas",
+    "Meridian",
+    "Northstar",
+    "Drost Lab",
+    "Start Red session",
+    "Start Blue session",
+    "portal.example.test",
+  ]) {
+    assert(
+      !initialBody.includes(banned),
+      `Unexpected fake placeholder "${banned}" in initial UI`,
+    );
+  }
+  assert(initialBody.includes("No sessions yet."));
+  await p.getByRole("button", { name: "Red Agent", exact: true }).waitFor();
+  await p.getByRole("button", { name: "Blue Agent", exact: true }).waitFor();
+  await p.getByRole("button", { name: "Coding Agent", exact: true }).waitFor();
+
+  // 2. Open Settings -> Configure Model Provider
+  await p.getByRole("button", { name: "Settings" }).first().click();
+  await p.getByRole("heading", { name: "Studio Settings" }).waitFor();
+
+  await p.locator("#provider-kind").selectOption("openai_compatible");
+  await p.locator("#provider-name").fill("cyber-gateway");
+  await p.locator("#provider-url").fill(mockProviderUrl);
+  await p.locator("#provider-key").fill("super-secret-e2e-token");
+  await p.getByRole("button", { name: "Detect models" }).click();
+  await p.getByText("Detected 2 chat models.").waitFor();
+
+  await p.getByRole("button", { name: "Add provider" }).click();
+  await p.getByText("cyber-gateway added and ready for sessions.").waitFor();
+  await p.getByRole("button", { name: "Back to workspace" }).click();
+  await p.getByRole("heading", { name: "New session" }).waitFor();
+
+  const railHandle = p.getByRole("separator", { name: "Resize sidebar" });
+  await railHandle.press("ArrowLeft");
+  assert.equal(await railHandle.getAttribute("aria-valuenow"), "244");
+  await fits(".rail,.rail .mast,.rail .find,.rail-modes");
+  await size(800, 620);
+  await p.locator(".app.narrow").waitFor();
+  await fits(".work,.setup,.timeline,.setup .fields");
+  await shot("studio-00-compact");
+  await size(1440, 900);
+  await button("Show sidebar").click();
+  await railHandle.press("ArrowRight");
+  // 3. Verify clicking "Model provider" in New Session opens UPWARD inside the visible viewport!
+  const setupModelBtn = p.locator(".setup .mp-trigger");
+  await setupModelBtn.scrollIntoViewIfNeeded();
+  await setupModelBtn.click();
+  const popover = p.locator(".setup .mp-popover");
+  await popover.waitFor();
+  const inViewport = await popover.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el.closest(".fields"));
+    return (
+      r.top >= 0 &&
+      r.bottom <= window.innerHeight &&
+      r.height > 80 &&
+      cs.overflow !== "hidden"
+    );
+  });
+  assert.equal(
+    inViewport,
+    true,
+    "ModelPicker popover in Setup must be visible in viewport and not clipped",
+  );
+  await p.screenshot({
+    path: `${screens}/studio-01-new-session-modelpicker.png`,
+    scale: "css",
+  });
+  await p.getByRole("option", { name: /drost-cyber-pro/ }).click();
+
+  // 4. Test "Coding Agent": opening a folder does NOT auto-run behind the user's back!
+  await p.getByRole("button", { name: "Coding Agent", exact: true }).click();
+  assert.equal(
+    await p.getByRole("button", { name: "Start session" }).isDisabled(),
+    true,
+  );
+
+  await app.evaluate(({ dialog }, folderPath) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [folderPath],
+    });
+  }, sampleWorkspace);
+
+  await p.getByRole("button", { name: "Choose folder…" }).click();
+  await p.locator('button:has-text("Start session"):enabled').waitFor();
+  assert.equal(
+    await p.getByLabel("Local folder").inputValue(),
+    sampleWorkspace,
+  );
+  await p.screenshot({
+    path: `${screens}/studio-02-coding-agent-setup.png`,
+    scale: "css",
+  });
+
+  await p.getByRole("button", { name: "Start session" }).click();
+  await p.getByText("Workspace ready").waitFor();
+  assert.equal(
+    providerRequests.length,
+    0,
+    "Coding session startup must NEVER fire an unprompted LLM request",
+  );
+  const emptyCodingText = await p.locator("body").innerText();
+  assert(!emptyCodingText.includes("Accept finding"));
+  assert(!emptyCodingText.includes("Findings (0)"));
+
+  // Verify PermissionPicker in Composer opens upward and defaults to Supervised
+  const permBtn = p.locator(".composer .perm-trigger");
+  await permBtn.click();
+  await p.locator(".composer .perm-popover").waitFor();
+  await p.getByRole("option", { name: /Supervised/ }).click();
+
+  // Send explicit user prompt -> Read runs freely -> Bash prompts via ACP session/request_permission -> Approve -> >256 thinking chunks + full final synthesis response!
+  await p
+    .getByRole("textbox", { name: "Message" })
+    .fill("Read README.md and run verification command.");
+  await p.getByRole("button", { name: "Send message" }).click();
+
+  const permCard = p.getByRole("region", { name: "Tool permission request" });
+  await permCard.waitFor();
+  assert((await permCard.innerText()).includes("Permission required · Bash"));
+  await button("Agent activity").click();
+  await dock.getByText(/awaiting approval/).waitFor();
+  await permCard.getByRole("button", { name: "Allow once" }).click();
+
+  await p
+    .locator(".draft")
+    .filter({
+      hasText:
+        "Read README.md and ran approved Bash check via Agent Core Rust: Workspace tools work end-to-end!",
+    })
+    .waitFor();
+
+  assert.equal(
+    await readFile(join(sampleWorkspace, "verified.txt"), "utf8"),
+    "approved-by-user",
+  );
+
+  // Structured tool rows & reasoning drawer rendered cleanly (no fake "• Read" bullets in prose)
+  const draftText = await p.locator(".draft").first().innerText();
+  assert(draftText.includes("Inspecting workspace README…"));
+  assert(!draftText.includes("• Read"));
+  assert.equal(await p.locator(".tool-row").count(), 2);
+  assert.equal(await p.locator(".thought-row").count(), 1);
+  assert.equal(await p.locator(".accept-btn").count(), 0);
+  await dock.getByText(/Tool calls · 2/).waitFor();
+  assert.equal(await dock.locator(".fd-tool").count(), 2);
+  await fits(".work,.composer,.fd-body,.fd-tabs,.timeline");
+  await p.screenshot({
+    path: `${screens}/studio-03-coding-agent-live.png`,
+    scale: "css",
+  });
+
+  // 5. Start a Red session
+  await p.getByRole("button", { name: "New session", exact: true }).click();
+  await p.getByRole("button", { name: "Red Agent", exact: true }).click();
+  await p.getByLabel("Target URL").fill("https://app.internal");
+  await p
+    .getByLabel("Scope notes")
+    .fill("Observed /admin login endpoint exposed.");
+  await p.locator('input[aria-label="Evidence files"]').setInputFiles({
+    name: "nginx.conf",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "server { listen 443 ssl; location /admin { proxy_pass http://backend; } }",
+    ),
+  });
+  await p.getByRole("button", { name: "Remove nginx.conf" }).waitFor();
+  await p.getByRole("button", { name: "Start session" }).click();
+  await p
+    .locator(".draft")
+    .filter({ hasText: "Red Web App assessment" })
+    .waitFor();
+
+  // 6. Start a Blue session -> Second Opinion -> Refresh E2
+  await p.getByRole("button", { name: "New session", exact: true }).click();
+  await p.getByRole("button", { name: "Blue Agent", exact: true }).click();
+  await p.getByLabel("Session title").fill("Portal sign-in review");
+  await p
+    .getByLabel("Initial investigation question")
+    .fill(
+      "What explains the rejected sign-ins? Which events should I review first?",
+    );
+  await p.getByRole("button", { name: "Start session" }).click();
+  await p
+    .locator(".draft")
+    .filter({ hasText: "Primary Blue event review on E1" })
+    .waitFor();
+
+  const cite = (ref) =>
+    p.locator(".draft .cite-pill").filter({ hasText: ref }).first();
+  const matched = dock.getByText("Citation matched");
+  await p.locator(".accept-btn:enabled").first().waitFor();
+  await cite("E1#015").click();
+  await matched.waitFor();
+  await dock.getByText(/mfa_challenge_expired/).waitFor();
+  await button("Timeline & notes", dock).click();
+  await p
+    .locator(".rv-detail")
+    .getByText("[E1#015]", { exact: true })
+    .waitFor();
+  await button("Close review").click();
+  await p.locator(".accept-btn").first().click();
+  const finding = "Expired MFA challenge";
+  await p.getByLabel("Finding title").fill(finding);
+  await p
+    .getByLabel("Reviewed conclusion")
+    .fill(
+      "The portal rejected the sign-in when the challenge expired. The sample does not establish a compromise.",
+    );
+  await button("Accept finding", p.locator("dialog[open]")).click();
+  await dock.locator(".fd-action").filter({ hasText: finding }).waitFor();
+  await p.getByRole("button", { name: "Ask another agent" }).click();
+  await p.locator("dialog .mp-trigger").click();
+  await p.getByRole("option", { name: /drost-independent-v2/ }).click();
+  await p.getByRole("button", { name: "Compare drafts" }).click();
+  await p
+    .locator(".draft")
+    .filter({ hasText: "Second opinion on frozen E1" })
+    .waitFor();
+
+  await dock.getByText(/1 second opinion on E1/).waitFor();
+  await cite("E1#015").click();
+  await matched.waitFor();
+  await p.mouse.move(8, 100);
+  await shot("studio-04-investigation");
+  await dock
+    .locator(".fd-action")
+    .filter({ hasText: "Second opinion" })
+    .first()
+    .click();
+  await p
+    .locator(".dc-selected")
+    .filter({ hasText: "Second opinion on frozen E1" })
+    .waitFor();
+  await p.getByRole("button", { name: "Refresh evidence" }).click();
+  await p.getByRole("button", { name: "Capture E2" }).click();
+  await p
+    .locator(".draft")
+    .filter({ hasText: "Refreshed Blue analysis on E2" })
+    .waitFor();
+  await p.screenshot({
+    path: `${screens}/studio-04-blue-workspace.png`,
+    scale: "css",
+  });
+
+  await p.locator(".fw-mode").filter({ hasText: "E2" }).waitFor();
+  await cite("E1#015").click();
+  await matched.waitFor();
+  assert.equal(await dock.getByLabel("Evidence revision").inputValue(), "1");
+  assert.ok(await button("Insert reference", dock).isDisabled());
+  await dock.getByText(/1 second opinion on E1/).click();
+  for (const side of ["Left", "Right"])
+    assert.match(
+      await p
+        .getByLabel(side + " run")
+        .locator("option:checked")
+        .innerText(),
+      /· E1 ·/,
+    );
+  await button("Close review").click();
+  await dock.locator(".fd-action").filter({ hasText: finding }).click();
+  await p
+    .locator(".rv-dialog")
+    .getByRole("button", { name: "Findings", pressed: true })
+    .waitFor();
+  await button("Close review").click();
+  await cite("E2#129").click();
+  await matched.waitFor();
+  await dock.getByText(/Late arrival from edge/).waitFor();
+  const requestsBefore = providerRequests.length;
+  await button("Insert reference", dock).click();
+  assert.equal((await msg.inputValue()).trim(), "[E2#129]");
+  await msg.fill("Review @E2#129");
+  await p.getByRole("listbox", { name: "Evidence references · E2" }).waitFor();
+  await msg.press("Tab");
+  assert.equal((await msg.inputValue()).trim(), "Review [E2#129]");
+  await msg.fill("$");
+  await p.getByRole("option", { name: /Browse skills/ }).click();
+  await p.locator(".cat-shell").waitFor();
+  await p.keyboard.press("Escape");
+  await msg.fill("");
+  await button("All records", dock).click();
+  await button("Flagged", dock).click();
+  await dock.getByLabel("Filter evidence").fill("E2#129");
+  await dock.locator(".fd-list button").filter({ hasText: "E2#129" }).click();
+  await button("Reports", dock).click();
+  await button("Generate draft").click();
+  await p.waitForFunction(
+    (t) => document.querySelector(".rv-editor")?.value.includes(t),
+    finding,
+  );
+  await button("Save version").click();
+  await p.getByText("Saved a local version.").waitFor();
+  await button("Close review").click();
+  await p.keyboard.press("Meta+Shift+F");
+  await button("Exit focus mode").waitFor();
+  assert.equal(await dock.count(), 0);
+  await p.keyboard.press("Meta+Shift+F");
+  await dock.waitFor();
+  const handle = p.getByRole("separator", { name: "Resize inspector" });
+  await handle.press("ArrowLeft");
+  assert.equal(await handle.getAttribute("aria-valuenow"), "366");
+  await size(800, 620);
+  await p.locator(".app.narrow").waitFor();
+  await cite("E2#129").click();
+  await matched.waitFor();
+  await fits(".fd-tabs,.fd-body,.top,.work,.composer");
+  await shot("studio-05-compact-record");
+  await p.keyboard.press("Escape");
+  await dock.waitFor({ state: "hidden" });
+  await size(1440, 900);
+  await button("Show sidebar").click();
+  await p.keyboard.press("Meta+Shift+E");
+  await dock.waitFor();
+  await p.locator(".rail-modes [data-mode=Blue]").click();
+  await button("Saved views").click();
+  await p.getByRole("menuitem", { name: /Save current view/ }).click();
+  await p.getByLabel("View name").fill("Blue only");
+  await p.getByLabel("View name").press("Enter");
+  await p.locator(".rail-modes button").first().click();
+  assert.equal(
+    providerRequests.length,
+    requestsBefore,
+    "Review, mentions and shortcuts must never submit a turn",
+  );
+  // 7. Reload and confirm all 3 real sessions (Coding, Red, Blue) persist with zero fake projects
+  await p.reload();
+  await p
+    .locator(".draft")
+    .filter({ hasText: "Refreshed Blue analysis on E2" })
+    .waitFor();
+  assert.equal(await p.locator(".sessions button.session").count(), 3);
+  assert.equal(await p.locator(".proj-chip").count(), 0);
+
+  await button("Saved views").click();
+  await p.getByRole("menuitem", { name: /Blue only/ }).click();
+  assert.equal(await p.locator(".sessions button.session").count(), 1);
+  assert.equal(
+    await p
+      .getByRole("separator", { name: "Resize inspector" })
+      .getAttribute("aria-valuenow"),
+    "366",
+  );
+  await button("Reports", dock).click();
+  assert.ok(
+    (await p.locator(".rv-reports option").allTextContents()).some((v) =>
+      v.includes("1"),
+    ),
+  );
+  await button("Close review").click();
+  await cite("E1#015").click();
+  await matched.waitFor();
+  await dock.locator(".fd-action").filter({ hasText: finding }).waitFor();
+  await p.locator('.ws-tab.active button[aria-label^="Close tab"]').click();
+  await p.locator(".fw-mode").filter({ hasText: "Red" }).waitFor();
+  await p.keyboard.press("Meta+Shift+T");
+  await p.locator(".fw-mode").filter({ hasText: "Blue" }).waitFor();
+  await p.locator(".rail-modes button").first().click();
+  await p.evaluate(() => {
+    const k = "drost.studio.preferences.v1";
+    localStorage.setItem(
+      k,
+      JSON.stringify({
+        ...JSON.parse(localStorage.getItem(k) || "{}"),
+        appearance: "light",
+      }),
+    );
+  });
+  // Close the entire test app; this is not just a renderer reload. No provider prompt or permission replay.
+  await app.close();
+  app = await launch();
+  const restored = await app.firstWindow({ timeout: 12000 });
+  restored.setDefaultTimeout(12000);
+  restored.on("pageerror", (e) => errors.push(String(e)));
+  restored.on("request", (r) => {
+    if (!r.url().startsWith("file:")) externalRequests.push(r.url());
+  });
+  const reopened = restored.locator(".fd");
+  await restored
+    .locator('html[data-studio-color="light"] .draft .cite-pill')
+    .filter({ hasText: "E1#015" })
+    .first()
+    .click();
+  await reopened.getByText("Citation matched").waitFor();
+  assert.equal(
+    await reopened.getByLabel("Evidence revision").inputValue(),
+    "1",
+  );
+  await reopened.locator(".fd-action").filter({ hasText: finding }).waitFor();
+  await restored.screenshot({
+    path: `${screens}/studio-06-return-light.png`,
+    scale: "css",
+    animations: "disabled",
+  });
+  await button("Reports", reopened).click();
+  assert.equal(await restored.getByLabel("Report versions").inputValue(), "1");
+  assert.ok(
+    (await restored.getByLabel("Markdown report").inputValue()).includes(
+      finding,
+    ),
+  );
+  assert.equal(providerRequests.length, requestsBefore);
+  assert.deepEqual(externalRequests, []);
+  assert.deepEqual(errors, []);
+  console.log(
+    `All E2E checks passed (${pkgPath ? "Packaged distribution" : "Source workspace"}, ${providerRequests.length} live ACP->Rust->SSE model turns including interactive tool permissions and >256-chunk thinking synthesis; matched historical citation, second opinion, finding and saved report across a cold restart).`,
+  );
+} finally {
+  server.close();
+  server.closeAllConnections();
+  if (app) {
+    const child = app.process();
+    await Promise.race([
+      app.close().catch(() => {}),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+    if (child && child.exitCode === null && child.signalCode === null) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* already exited */
+      }
+    }
+  }
+  await rm(tempRoot, { recursive: true, force: true });
+}

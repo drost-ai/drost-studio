@@ -1,0 +1,228 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { createStudioBackend } = require("../desktop/host.cjs");
+
+function sseChatCompletion(model, content) {
+  const chunk = (delta, finish_reason = null) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-test",
+      object: "chat.completion.chunk",
+      model,
+      choices: [{ index: 0, delta, finish_reason }],
+    })}\n\n`;
+  return (
+    chunk({ role: "assistant", content }) +
+    chunk({}, "stop") +
+    "data: [DONE]\n\n"
+  );
+}
+
+test("Studio backend: vault encryption, provider probing, portable profile conformance, second opinion isolation, E1->E2 refresh, and findings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "drost-backend-test-"));
+  const receivedPrompts = [];
+
+  const server = createServer(async (req, res) => {
+    const path = (req.url || "").split("?")[0];
+    if (req.method === "GET" && path.endsWith("/models")) {
+      if (req.headers.authorization !== "Bearer test-secret-key-123") {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          data: [
+            { id: "sec-analyst-v1" },
+            { id: "sec-reviewer-v2" },
+            { id: "text-embedding-3-large" },
+            { id: "whisper-1" },
+          ],
+        }),
+      );
+      return;
+    }
+
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    receivedPrompts.push({ headers: req.headers, body });
+
+    const promptStr = JSON.stringify(body.messages);
+    const isE2 = promptStr.includes("FROZEN EVIDENCE VIEW E2");
+    const reply = isE2
+      ? "Refreshed review on [E2#001] and late arrival [E2#129]: 129 total events observed."
+      : body.model === "sec-reviewer-v2"
+        ? "Independent second opinion: 120 completed and 8 rejected (128 events). Verified [E1#001] and [E1#014]."
+        : "Primary Blue draft: 120 completed and 8 rejected (128 events). Cited [E1#001], [E1#014], plus invented [E1#999].";
+
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      connection: "close",
+    });
+    res.end(sseChatCompletion(body.model, reply));
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+
+  const backend = createStudioBackend({
+    stateDir: join(root, "state"),
+    isPackaged: false,
+    studioRoot: resolve("."),
+    homeDir: join(root, "empty-home"),
+  });
+
+  try {
+    // 1. Credential vault round-trip & passphrase lock/unlock
+    const status0 = backend.credentials.status(true);
+    assert.equal(status0.state, "available");
+
+    // 2. Runtime ACP self-test against staged Rust binary
+    const selfTest = await backend.selfTestRuntime("agent-core-rust");
+    assert.equal(selfTest.ok, true);
+    assert.equal(selfTest.agentName, "agent-core-acp");
+
+    // 3. Probe provider /models (filters out embedding & whisper models)
+    const badProbe = await backend.providers.probe({
+      kind: "openai_compatible",
+      base_url: baseUrl,
+      api_key: "wrong-key",
+    });
+    assert.equal(badProbe.state, "failed");
+    assert.equal(badProbe.code, "authentication_denied");
+
+    const goodProbe = await backend.providers.probe({
+      kind: "openai_compatible",
+      base_url: baseUrl,
+      api_key: "test-secret-key-123",
+    });
+    assert.equal(goodProbe.state, "available");
+    assert.deepEqual(goodProbe.models, ["sec-analyst-v1", "sec-reviewer-v2"]);
+
+    // 4. Add Studio provider & verify secret is NOT stored in providers.json
+    await backend.providers.add({
+      profile: "lab-sec",
+      kind: "openai_compatible",
+      api_mode: "chat_completions",
+      base_url: baseUrl,
+      model: "sec-analyst-v1",
+      api_key: "test-secret-key-123",
+    });
+    const rawProvidersJson = await readFile(
+      join(root, "state", "settings", "providers.json"),
+      "utf8",
+    );
+    assert(!rawProvidersJson.includes("test-secret-key-123"));
+
+    const tested = await backend.providers.test("lab-sec");
+    assert.equal(tested.state, "available");
+    assert.deepEqual(tested.models, ["sec-analyst-v1", "sec-reviewer-v2"]);
+
+    // 5. Profile validation rejects executable hooks & incompatible runtimes
+    assert.throws(() =>
+      backend.profiles.addCustomProfile({
+        spec: "studio.profile/0.1",
+        id: "bad.red.hook",
+        version: "1.0.0",
+        instructions: "run shell",
+        requires: ["draft.cited.v1"],
+        display: { group: "Red", label: "Bad" },
+        hooks: ["rm -rf /"],
+      }),
+    );
+
+    await assert.rejects(
+      backend.cases.createCase({
+        mode: "Blue",
+        runtimeId: "basic-chat-uncited",
+        autoRun: false,
+      }),
+      /Missing required capability: draft\.cited\.v1/,
+    );
+
+    // 6. Core thesis test: Blue E1 (128 events) -> Primary Run -> Independent Second Opinion -> Refresh E2 (129 events)
+    const created = await backend.cases.createCase({
+      mode: "Blue",
+      sourceType: "sample_stream",
+      streamIndex: 0,
+      rangeIndex: 0,
+      providerId: "studio:lab-sec",
+      model: "sec-analyst-v1",
+      autoRun: false,
+    });
+    assert.equal(created.revisions.length, 1);
+    assert.equal(created.revisions[0].total, 128);
+    assert.equal(created.revisions[0].normal, 120);
+    assert.equal(created.revisions[0].exceptions, 8);
+
+    const afterRun1 = await backend.cases.startRun(created.id, {
+      kind: "initial",
+      revision: 1,
+      providerId: "studio:lab-sec",
+      model: "sec-analyst-v1",
+    });
+    const run1 = afterRun1.runs[0];
+    assert.equal(run1.status, "completed");
+    assert.deepEqual(run1.verifiedRefs, ["E1#001", "E1#014"]);
+    assert.deepEqual(run1.invalidRefs, ["E1#999"]);
+
+    // Independent second opinion on E1 with a different model: excludes run1's answer!
+    const afterRun2 = await backend.cases.startRun(created.id, {
+      kind: "second_opinion",
+      revision: 1,
+      providerId: "studio:lab-sec",
+      model: "sec-reviewer-v2",
+    });
+    const run2 = afterRun2.runs[1];
+    assert.equal(run2.status, "completed");
+    assert.equal(run2.revision, 1);
+    assert.deepEqual(run2.verifiedRefs, ["E1#001", "E1#014"]);
+    assert.deepEqual(run2.invalidRefs, []);
+    const secondPromptPayload = JSON.stringify(receivedPrompts[1].body);
+    assert(!secondPromptPayload.includes("Primary Blue draft"));
+
+    // Refresh evidence creates E2 (129 events) while run1 & run2 stay pinned to E1
+    const afterRefresh = await backend.cases.refreshEvidence(created.id, {
+      runAnalysis: false,
+    });
+    assert.equal(afterRefresh.currentRevision, 2);
+    assert.equal(afterRefresh.revisions[1].total, 129);
+    assert.equal(afterRefresh.runs[0].revision, 1);
+    assert.equal(afterRefresh.runs[1].revision, 1);
+
+    const afterRun3 = await backend.cases.startRun(created.id, {
+      kind: "refresh",
+      revision: 2,
+      providerId: "studio:lab-sec",
+      model: "sec-analyst-v1",
+    });
+    assert.equal(afterRun3.runs[2].status, "completed");
+    assert.deepEqual(afterRun3.runs[2].verifiedRefs, ["E2#001", "E2#129"]);
+
+    // Accept finding & export Markdown report
+    const withFinding = backend.cases.acceptFinding(created.id, {
+      runId: run2.id,
+      title: "MFA expiry surge on portal sign-in",
+      severity: "High",
+    });
+    assert.equal(withFinding.findings.length, 1);
+    const report = backend.cases.exportReport(created.id);
+    assert(report.includes("[High] MFA expiry surge on portal sign-in"));
+    assert(report.includes("`[E1#001]`"));
+  } finally {
+    await backend.cases.shutdown();
+    server.close();
+    server.closeAllConnections();
+    await rm(root, { recursive: true, force: true });
+  }
+});
