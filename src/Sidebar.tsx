@@ -13,6 +13,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  ArrowRight,
   Bell,
   BellOff,
   Bookmark,
@@ -160,6 +161,10 @@ interface Props {
   ) => void;
   onRefresh: () => Promise<void>;
   onPalette: () => void;
+  canBack?: boolean;
+  canForward?: boolean;
+  onBack?: () => void;
+  onForward?: () => void;
 }
 
 type View = {
@@ -618,13 +623,16 @@ export function Sidebar({
   openFilterModal,
   openSettings,
   hasLiveProvider,
-  version,
   searchRef,
   hide,
   onPatch,
   onAction,
   onRefresh,
   onPalette,
+  canBack = false,
+  canForward = false,
+  onBack,
+  onForward,
 }: Props) {
   const { shortcuts } = usePreferences();
   const paletteKey = shortcutLabel(shortcuts.search);
@@ -1442,6 +1450,22 @@ export function Sidebar({
       <header className="mast">
         <IconButton label="Hide sidebar" icon={PanelLeft} action={hide} />
         <Logo />
+        {onBack && onForward && (
+          <div className="rail-history">
+            <IconButton
+              icon={ArrowLeft}
+              label="Back"
+              disabled={!canBack}
+              action={onBack}
+            />
+            <IconButton
+              icon={ArrowRight}
+              label="Forward"
+              disabled={!canForward}
+              action={onForward}
+            />
+          </div>
+        )}
       </header>
       <div className="find">
         <div className="search">
@@ -1726,6 +1750,12 @@ export function Sidebar({
           />
         </div>
       )}
+      {!sections.has("Settled") && (
+        <div className="rail-settled-bar" aria-hidden="true">
+          <span>Settled</span>
+          <span>0</span>
+        </div>
+      )}
       <footer className="rail-foot">
         <div className="rail-foot-icons">
           <button
@@ -1736,7 +1766,7 @@ export function Sidebar({
             className={`icon ${onSettingsPage ? "lit active-foot" : ""}`}
             onClick={openSettings}
           >
-            <Settings size={15} />
+            <Settings size={14} />
             {!hasLiveProvider && (
               <span
                 className="setup-dot"
@@ -1754,7 +1784,7 @@ export function Sidebar({
               setProjectDraft("");
             }}
           >
-            <FolderPlus size={15} />
+            <FolderPlus size={14} />
           </button>
           <button
             type="button"
@@ -1765,7 +1795,7 @@ export function Sidebar({
             title="Saved views"
             onClick={viewsMenu}
           >
-            <Bookmark size={15} />
+            <Bookmark size={14} />
           </button>
           <button
             type="button"
@@ -1776,12 +1806,9 @@ export function Sidebar({
             }
             onClick={onPalette}
           >
-            <Command size={15} />
+            <Command size={14} />
           </button>
         </div>
-        <span className="code rail-ver" title={`Drost Studio ${version}`}>
-          Studio {version.replace(/^(\d+\.\d+)\.0$/, "$1")}
-        </span>
       </footer>
       {menu && <ActionMenu popup={menu} close={() => setMenu(undefined)} />}
       {editor && <Editor request={editor} close={() => setEditor(undefined)} />}

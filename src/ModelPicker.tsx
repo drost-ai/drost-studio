@@ -7,10 +7,10 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  Sparkles,
   Star,
 } from "lucide-react";
 import type { ModelChoice } from "./api";
+import { DrostCodingMark } from "./DrostMarks";
 import { rememberModel, toggleFavorite, usePreferences } from "./preferences";
 
 export type SelectedModel = {
@@ -196,9 +196,9 @@ export function ModelPicker({
         className={`mp-trigger ${compact ? "compact" : ""} ${open ? "open" : ""}`}
       >
         {active.source === "offline" ? (
-          <FlaskConical size={14} className="muted" />
+          <FlaskConical size={13.5} className="muted" />
         ) : (
-          <Sparkles size={14} className="teal" />
+          <DrostCodingMark size={13.5} />
         )}
         <span className="truncate">
           {active.source === "offline" ? "Offline diagnostic" : active.model}
@@ -206,7 +206,7 @@ export function ModelPicker({
         {!compact && active.source !== "offline" && (
           <small className="truncate">{active.profile}</small>
         )}
-        <ChevronDown size={13} className="muted" />
+        {!compact && <ChevronDown size={13} className="muted" />}
       </button>
 
       {open && (

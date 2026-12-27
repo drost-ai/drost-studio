@@ -68,15 +68,48 @@
 }
 :root[data-studio-color="light"] .tint0 {
   --tint: #086c65;
+  --tint-bg: #dff2ec;
 }
 :root[data-studio-color="light"] .tint1 {
-  --tint: #71459a;
+  --tint: #58409c;
+  --tint-bg: #eae6f8;
 }
 :root[data-studio-color="light"] .tint2 {
   --tint: #864805;
+  --tint-bg: #f6eadc;
 }
 :root[data-studio-color="light"] .tint3 {
   --tint: #285f9b;
+  --tint-bg: #e1ecf8;
+}
+:root[data-studio-color="light"] .app .fd {
+  background: #ffffff;
+  border-color: var(--line);
+  box-shadow: 0 12px 30px -16px rgba(15, 23, 42, 0.16);
+}
+:root[data-studio-color="light"] .fd-tabs {
+  border-bottom-color: var(--line);
+}
+:root[data-studio-color="light"] .fd-tabs button[aria-pressed="true"] {
+  background: var(--side);
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .fd-block {
+  border-bottom-color: var(--line);
+}
+:root[data-studio-color="light"] .ws-tab.active {
+  background: var(--side);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .drost-chat .work-fold-toggle::after {
+  background: var(--line);
+}
+:root[data-studio-color="light"] .drost-chat .dc-latest > button {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--edge);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
 }
 :root[data-studio-color="light"] .session[aria-current] {
   background: var(--card);
@@ -90,8 +123,9 @@
 }
 :root[data-studio-color="light"] .rail .mast .brand,
 :root[data-studio-color="light"] .rail .session-top strong,
+:root[data-studio-color="light"] .top .heading,
 :root[data-studio-color="light"] .hero-headline,
-:root[data-studio-color="light"] .hero-headline strong,
+:root[data-studio-color="light"] .hero-headline span,
 :root[data-studio-color="light"] .thread.drost-chat,
 :root[data-studio-color="light"] .answer.drost-md,
 :root[data-studio-color="light"] .answer.drost-md strong,

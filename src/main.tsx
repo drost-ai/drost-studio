@@ -799,6 +799,10 @@ function App() {
             version={boot.version}
             searchRef={searchRef}
             hide={() => setRail(false)}
+            canBack={nav.current.index > 0}
+            canForward={nav.current.index < nav.current.entries.length - 1}
+            onBack={actions.back}
+            onForward={actions.forward}
           />
           {narrow ? (
             <button
@@ -889,7 +893,7 @@ function App() {
               />
             )}
 
-            {viewMode === "case" && (
+            {(!rail || narrow) && viewMode === "case" && (
               <div className="fw-history">
                 <IconButton
                   icon={ArrowLeft}
@@ -908,12 +912,20 @@ function App() {
             {(() => {
               const scopeTitle =
                 currentProjectName ||
-                (viewMode === "case" && activeCase?.mode === "Coding"
-                  ? (activeCase.config.workspacePath || activeCase.sourceLabel)
+                (viewMode === "setup" && setupDraft?.workspacePath
+                  ? setupDraft.workspacePath
                       .replace(/[/\\]+$/, "")
                       .split(/[/\\:]/)
                       .pop() || ""
-                  : "");
+                  : viewMode === "case" && activeCase?.mode === "Coding"
+                    ? (
+                        activeCase.config.workspacePath ||
+                        activeCase.sourceLabel
+                      )
+                        .replace(/[/\\]+$/, "")
+                        .split(/[/\\:]/)
+                        .pop() || ""
+                    : "");
               return scopeTitle ? (
                 <>
                   <button

@@ -93,6 +93,7 @@ const files = [
   "desktop/transfer.cjs",
   "dist/index.html",
   "dist/hex.svg",
+  "dist/grain.svg",
   ...assets,
 ];
 

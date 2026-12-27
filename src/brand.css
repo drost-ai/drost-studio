@@ -35,27 +35,28 @@
 :root {
   --drost-cyan: #00c6cd;
   --drost-red: #f2643a;
-  --color-background: #0a0a0c;
-  --color-surface: #0d0e11;
-  --color-surface-elevated: #14161a;
-  --color-border: rgba(255, 255, 255, 0.075);
-  --color-border-strong: rgba(255, 255, 255, 0.125);
-  --color-foreground: #eceef2;
-  --color-foreground-muted: #8b929e;
-  --color-foreground-subtle: #646b77;
+  --color-background: #07080a;
+  --color-surface: #0b0c0f;
+  --color-surface-elevated: #111318;
+  --color-border: rgba(255, 255, 255, 0.058);
+  --color-border-strong: rgba(255, 255, 255, 0.09);
+  --color-foreground: #f2f4f8;
+  --color-foreground-muted: #8d93a0;
+  --color-foreground-subtle: #686e7a;
   --color-accent: #00c6cd;
   --color-accent-strong: #2ce0e6;
-  --color-accent-soft: rgba(0, 198, 205, 0.14);
+  --color-accent-soft: rgba(0, 198, 205, 0.13);
   --color-severity-critical: #ef4444;
   --color-severity-high: #f2643a;
   --color-severity-medium: #eab308;
   --color-severity-low: #38bdf8;
-  --color-severity-info: #8b929e;
+  --color-severity-info: #8d93a0;
   --color-success: #34d399;
   --color-warning: #eab308;
   --color-danger: #ef4444;
   --color-attack: #f2643a;
   --color-verified: #4ade80;
+  --surface-grain: url(/grain.svg);
   --font-display:
     "Archivo Variable", -apple-system, BlinkMacSystemFont, "Inter Variable",
     ui-sans-serif, system-ui, sans-serif;
@@ -63,6 +64,6 @@
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui,
     sans-serif;
   --mono:
-    "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas,
-    monospace;
+    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas,
+    "JetBrains Mono Variable", monospace;
 }

@@ -21,7 +21,7 @@
 
 .setup.hero-setup {
   width: 100%;
-  max-width: 42.5rem;
+  max-width: 46rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -30,68 +30,50 @@
   font-size: 13px;
 }
 
-.hero-cancel-row {
-  width: 100%;
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: -4px;
-}
-
-.hero-subtle-btn {
-  font-size: 12px;
-  color: var(--muted);
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-.hero-subtle-btn:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-
 /* Top centered 3-pill discipline switcher */
 .hero-discipline-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
-  max-width: 30rem;
+  max-width: 34rem;
   padding: 4px;
   border-radius: 12px;
-  background: #121418;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  background: #0e1014;
+  border: 1px solid rgba(255, 255, 255, 0.068);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 .hero-discipline-tabs button {
-  height: 34px;
+  height: 35px;
   gap: 7px;
   padding-inline: 10px;
   border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 520;
-  color: #8b929e;
+  font-size: 13px;
+  font-weight: 500;
+  color: #8c929f;
   border: 1px solid transparent;
   transition: all 0.14s ease;
 }
 .hero-discipline-tabs button:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.035);
 }
 .hero-discipline-tabs button[data-mode="Red"][aria-pressed="true"] {
-  border-color: rgba(242, 100, 58, 0.48);
-  background: rgba(242, 100, 58, 0.13);
+  border-color: rgba(242, 100, 58, 0.44);
+  background: rgba(242, 100, 58, 0.12);
   color: #f2643a;
-  font-weight: 580;
+  font-weight: 540;
 }
 .hero-discipline-tabs button[data-mode="Blue"][aria-pressed="true"],
 .hero-discipline-tabs button[data-mode="Coding"][aria-pressed="true"] {
-  border-color: rgba(0, 198, 205, 0.48);
-  background: rgba(0, 198, 205, 0.13);
-  color: #00c6cd;
-  font-weight: 580;
+  border-color: rgba(0, 198, 205, 0.44);
+  background: rgba(0, 198, 205, 0.12);
+  color: #24d0d6;
+  font-weight: 540;
 }
 
-/* Coding Agent centered headline */
+/* Coding Agent centered headline (editorial regular weight matching Image 2) */
 .hero-coding-head {
   width: 100%;
   display: flex;
@@ -102,17 +84,17 @@
   padding: 6px 0 2px;
 }
 .hero-headline {
-  font: 540 clamp(21px, 2.5vw, 26px)/1.25 var(--sans);
-  letter-spacing: -0.028em;
-  color: #e4e7ed;
+  font: 410 clamp(23px, 2.5vw, 29px)/1.22 var(--sans);
+  letter-spacing: -0.024em;
+  color: #eef0f5;
 }
-.hero-headline strong {
-  font-weight: 680;
+.hero-headline span {
+  font-weight: 470;
   color: #ffffff;
 }
 .hero-subproject {
   font-size: 12.5px;
-  color: #7d8592;
+  color: #7c828f;
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -127,47 +109,26 @@
   justify-content: center;
   gap: 8px;
   font-size: 12px;
-  color: #757d8a;
+  color: #737a87;
   margin-top: 2px;
 }
 .hero-folder-cta {
-  height: 27px;
+  height: 26px;
   padding: 0 10px;
   gap: 6px;
-  border-radius: 7px;
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 520;
-  color: var(--ink);
-  background: #14161b;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 500;
+  color: #e4e7ee;
+  background: #101217;
+  border: 1px solid rgba(255, 255, 255, 0.075);
 }
 .hero-folder-cta:hover {
-  border-color: rgba(0, 198, 205, 0.45);
-  color: #00c6cd;
-}
-.hero-path-inline {
-  width: 100%;
-  max-width: 26rem;
-  margin-top: 2px;
-}
-.hero-path-inline input {
-  width: 100%;
-  height: 27px;
-  padding: 0 10px;
-  text-align: center;
-  font-size: 11.5px;
-  color: #9ba2af;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 7px;
-  outline: none;
-}
-.hero-path-inline input:focus {
-  border-color: rgba(0, 198, 205, 0.5);
-  color: var(--ink);
+  border-color: rgba(0, 198, 205, 0.42);
+  color: #24d0d6;
 }
 
-/* Red & Blue compact inline scope cards */
+/* Red & Blue compact inline scope cards (recessed deep-obsidian surfaces matching Images 3 & 4) */
 .hero-scope-card {
   width: 100%;
   display: flex;
@@ -175,18 +136,18 @@
   gap: 10px;
   padding: 12px;
   border-radius: 13px;
-  background: #121418;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow: 0 6px 20px -12px rgba(0, 0, 0, 0.6);
+  background: #0d0f13;
+  border: 1px solid rgba(255, 255, 255, 0.062);
+  box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.65);
 }
 .hero-segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-  padding: 3px;
-  border-radius: 9px;
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.065);
+  padding: 2.5px;
+  border-radius: 8px;
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.052);
 }
 .hero-segmented button {
   height: 29px;
@@ -194,14 +155,14 @@
   padding-inline: 8px;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 510;
-  color: #8b929e;
+  font-weight: 500;
+  color: #7e8491;
 }
 .hero-segmented button[aria-pressed="true"] {
-  background: #191c22;
-  color: var(--ink);
-  font-weight: 560;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: #15171d;
+  color: #eef0f5;
+  font-weight: 540;
+  box-shadow: none;
 }
 .red-icon {
   color: #f2643a;
@@ -225,14 +186,14 @@
 .hero-field input,
 .hero-field select,
 .hero-splunk-input {
-  height: 32px;
+  height: 33px;
   width: 100%;
   padding: 0 10px;
   border-radius: 8px;
   font-size: 12px;
   color: var(--ink);
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.058);
   outline: none;
 }
 .hero-field input:focus,
@@ -267,8 +228,8 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink);
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.058);
   outline: none;
 }
 
@@ -283,18 +244,40 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
-  font-size: 11.5px;
-  color: #8b929e;
+  gap: 12px;
+  font-size: 12px;
+  color: #828895;
 }
 .hero-check {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
 }
-.hero-check input {
-  accent-color: #f2643a;
+.hero-check input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border-radius: 3px;
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+.hero-check input[type="checkbox"]:checked {
+  background: #f2643a;
+  border-color: #f2643a;
+}
+.hero-check input[type="checkbox"]:checked::before {
+  content: "";
+  width: 7px;
+  height: 4px;
+  border-left: 1.6px solid #09090b;
+  border-bottom: 1.6px solid #09090b;
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 .hero-inline-link {
   display: inline-flex;
@@ -349,19 +332,19 @@
   gap: 5px;
 }
 .hero-source-pills button {
-  height: 28px;
+  height: 27px;
   padding: 0 10px;
   border-radius: 7px;
   font-size: 11.5px;
-  font-weight: 520;
-  color: #8b929e;
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.075);
+  font-weight: 510;
+  color: #7e8491;
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.058);
 }
 .hero-source-pills button[aria-pressed="true"] {
-  color: #00c6cd;
-  background: rgba(0, 198, 205, 0.13);
-  border-color: rgba(0, 198, 205, 0.42);
+  color: #24d0d6;
+  background: rgba(0, 198, 205, 0.12);
+  border-color: rgba(0, 198, 205, 0.38);
 }
 .hero-range-pills {
   display: inline-flex;
@@ -369,18 +352,18 @@
   gap: 2px;
   padding: 2px;
   border-radius: 8px;
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.075);
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.058);
 }
 .hero-range-pills button {
-  height: 24px;
+  height: 23px;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 11.5px;
-  color: #8b929e;
+  color: #7e8491;
 }
 .hero-range-pills button[aria-pressed="true"] {
-  background: #1b1e25;
+  background: #171a21;
   color: var(--ink);
 }
 
@@ -391,8 +374,8 @@
   gap: 12px;
   padding: 9px 12px;
   border-radius: 9px;
-  background: #0b0c0f;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #08090c;
+  border: 1px solid rgba(255, 255, 255, 0.055);
 }
 .hero-e1-meta {
   display: flex;
@@ -441,10 +424,12 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  background: #14161a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.78);
+  border-radius: 16px;
+  background: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.068);
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.03),
+    0 14px 32px -18px rgba(0, 0, 0, 0.82);
   overflow: visible;
   margin: 2px 0 0;
 }
@@ -452,7 +437,7 @@
   border-top: 0;
 }
 .hero-composer:focus-within {
-  border-color: rgba(255, 255, 255, 0.19);
+  border-color: rgba(255, 255, 255, 0.13);
 }
 .hero-files {
   display: flex;
@@ -530,8 +515,8 @@
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: #282c34;
-  color: #e4e7ed;
+  background: #232730;
+  color: #eef1f6;
   flex: none;
 }
 .hero-send-btn:hover:not(:disabled) {
@@ -539,7 +524,9 @@
   color: #041214;
 }
 .hero-send-btn:disabled {
-  opacity: 0.42;
+  background: #1b1e25;
+  color: #636976;
+  opacity: 1;
 }
 
 /* Quiet Context & Execution Strip Underneath Composer */

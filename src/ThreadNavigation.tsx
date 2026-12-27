@@ -6,7 +6,6 @@ import {
   type RefObject,
 } from "react";
 import {
-  ArrowDown,
   ChevronDown,
   ChevronUp,
   Search,
@@ -85,11 +84,11 @@ export function useThreadScroll(
       >
         {permissionRun ? (
           <>
-            <ShieldAlert size={14} /> Permission required
+            <ShieldAlert size={13.5} /> Permission required
           </>
         ) : (
           <>
-            <ArrowDown size={14} /> Jump to latest
+            <ChevronDown size={13.5} /> Scroll to end
           </>
         )}
       </button>

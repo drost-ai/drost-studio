@@ -185,8 +185,6 @@ export function Setup({
   runtimes,
   providers,
   connectors,
-  canCancel,
-  onCancel,
   onCreated,
   onCreateProject,
   onOpenSettings,
@@ -607,14 +605,6 @@ export function Setup({
     <div className="setup hero-setup">
       <h1 className="sr-only">New session</h1>
 
-      {canCancel && (
-        <div className="hero-cancel-row">
-          <button type="button" className="hero-subtle-btn" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
-      )}
-
       {/* Centered 3-pill discipline switcher matching T3-style Drost Studio */}
       <div
         className="hero-discipline-tabs"
@@ -668,7 +658,7 @@ export function Setup({
           <h2 className="hero-headline">
             {heroTargetName ? (
               <>
-                What should we build in <strong>{heroTargetName}</strong>?
+                What should we build in <span>{heroTargetName}</span>?
               </>
             ) : (
               "What should we build?"
@@ -700,25 +690,16 @@ export function Setup({
                 Browse VM…
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  className="hero-folder-cta"
-                  onClick={() => void handleBrowseFolder()}
-                >
-                  <FolderOpen size={13} className="teal" />
-                  Choose folder…
-                </button>
-                <button
-                  type="button"
-                  className="hero-folder-cta"
-                  aria-label="Interactive directory tree"
-                  title="Interactive directory tree"
-                  onClick={() => setBrowsingFolder(true)}
-                >
-                  <FolderSearch size={13} className="teal" />
-                </button>
-              </>
+              <button
+                type="button"
+                className="hero-folder-cta"
+                onClick={() => void handleBrowseFolder()}
+              >
+                <FolderOpen size={13} className="teal" />
+                {draft.workspacePath.trim()
+                  ? "Switch local folder"
+                  : "Choose folder…"}
+              </button>
             )}
           </div>
         </div>
@@ -827,7 +808,7 @@ export function Setup({
                         onChange({ probeHttp: e.target.checked })
                       }
                     />
-                    <span>HTTP header snapshot (E1)</span>
+                    <span>Passive HTTP header snapshot (E1)</span>
                   </label>
                 </>
               )}
@@ -1256,6 +1237,17 @@ export function Setup({
               <span>Browse VM…</span>
             </button>
           )}
+
+          {allMachines.length === 1 && (
+            <button
+              type="button"
+              className="hero-ctx-pill"
+              onClick={() => setAddingSsh(true)}
+            >
+              <Plus size={11.5} />
+              <span>Connect SSH VM…</span>
+            </button>
+          )}
         </div>
 
         <div className="hero-ctx-right">
@@ -1425,19 +1417,6 @@ export function Setup({
           </label>
         </div>
       </div>
-
-      {/* Also expose quick Connect SSH VM button directly when user wants 1-click access */}
-      {allMachines.length === 1 && (
-        <div className="hero-ssh-hint">
-          <button
-            type="button"
-            className="hero-subtle-btn"
-            onClick={() => setAddingSsh(true)}
-          >
-            <Server size={12} /> Connect SSH VM…
-          </button>
-        </div>
-      )}
 
       {(blocked || error) && (
         <div role="alert" className="code-error hero-error">

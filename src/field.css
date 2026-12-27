@@ -1,26 +1,29 @@
-/* Fieldwork · separate the reading surface from tools with a single hairline. */
+/* Fieldwork · clean borderless reading surface with floating details card. */
 :root {
-  --bar: 46px;
+  --bar: 52px;
 }
 :root:not([data-studio-color="light"]) .app:not(.graphite) {
-  --paper: #0e1013;
-  --side: #121417;
-  --card: #191c20;
-  --bubble: #1c2025;
-  --line: #ffffff14;
-  --edge: #ffffff24;
-  --muted: #a7afb9;
-  --quiet: #8f98a5;
+  --paper: #07080a;
+  --side: #0b0c0f;
+  --card: #111318;
+  --bubble: #16181e;
+  --line: rgba(255, 255, 255, 0.058);
+  --edge: rgba(255, 255, 255, 0.09);
+  --muted: #8d93a0;
+  --quiet: #686e7a;
+  background-image: var(--surface-grain);
+  background-repeat: repeat;
+  background-size: 256px 256px;
 }
 .app .work {
   container-type: inline-size;
   container-name: work;
 }
 .top {
-  gap: 5px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 14px 0 20px;
   font-size: 13px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .top .icon,
 .fd .icon {
@@ -64,23 +67,29 @@
   color: var(--accent);
 }
 .ws-tabs {
-  background: var(--side);
-  padding: 0 9px;
-  gap: 0;
-  min-height: 32px;
+  background: transparent;
+  padding: 0 20px 4px;
+  gap: 4px;
+  min-height: 26px;
 }
 .ws-tab {
-  padding: 0 5px;
+  padding: 0 7px;
   flex: none;
-  border: 0;
-  border-radius: 0;
-  border-right: 1px solid var(--line);
-  height: 31px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  height: 24px;
   max-width: 215px;
+  color: #737986;
+}
+.ws-tab:hover {
+  background: rgba(255, 255, 255, 0.03);
+  color: #cfd4de;
 }
 .ws-tab.active {
-  background: var(--paper);
-  box-shadow: inset 0 2px var(--accent);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.065);
+  box-shadow: none;
+  color: #e6e9f0;
 }
 .ws-tab > button:first-of-type {
   flex: 1;
@@ -120,12 +129,24 @@
   flex: none;
   min-height: 0;
   max-width: 100%;
-  background: var(--side);
+  background: #0d0f14;
   border-left: 1px solid var(--line);
   font: 12.5px/1.55 var(--sans);
   letter-spacing: -0.012em;
   overflow-wrap: anywhere;
   --fd-tint: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.app:not(.overlay) .fd {
+  align-self: flex-start;
+  max-height: calc(100% - 14px);
+  margin: 2px 14px 12px 0;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.068);
+  background: #0c0e13;
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.03),
+    0 18px 42px -20px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
 }
 .overlay .fd {
   position: absolute;
@@ -179,21 +200,26 @@
   min-width: 0;
 }
 .fd-tabs {
-  padding: 0 10px;
-  gap: 1px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  gap: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.048);
   flex: none;
 }
 .fd-tabs button:not(.icon) {
   padding: 0 9px;
-  min-height: 40px;
-  border-radius: 0;
-  font-size: 12px;
-  font-weight: 510;
-  color: var(--muted);
+  min-height: 26px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #7c828f;
+}
+.fd-tabs button:not(.icon):hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.035);
 }
 .fd-tabs button[aria-pressed="true"] {
-  box-shadow: inset 0 -2px var(--accent);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
   color: var(--ink);
 }
 .fd-body {
@@ -207,8 +233,8 @@
   display: none !important;
 }
 .fd-block {
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.048);
 }
 .fd-block:last-child {
   border-bottom: 0;
