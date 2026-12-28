@@ -742,11 +742,21 @@ try {
   await fpDock.getByRole("button", { name: "Close file panel" }).click();
   await fpDock.waitFor({ state: "hidden" });
 
-  // Structured tool rows & reasoning auto-collapse into T3-style "Worked for Xs" summary + left-gutter TurnScrubber
+  // Structured tool rows, reasoning, and interim pre-tool commentary auto-collapse into T3-style "Worked for Xs" summary
   const workFoldBtn = p.locator(".work-fold-toggle").first();
   await workFoldBtn.waitFor();
   assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "false");
   assert.match(await workFoldBtn.innerText(), /^Worked for /);
+  const collapsedDraftText = await p.locator(".draft").first().innerText();
+  assert(
+    !collapsedDraftText.includes("Inspecting workspace README…"),
+    "Interim pre-tool narration should fold inside collapsed Worked for Xs",
+  );
+  assert(
+    collapsedDraftText.includes(
+      "Read README.md and ran approved Bash check via Agent Core Rust",
+    ),
+  );
 
   // Verify left-gutter vertical prompt navigation scrubber & hover preview card
   const scrubberTick = p.locator(".turn-scrub-tick").first();
@@ -765,7 +775,7 @@ try {
   });
   await p.mouse.move(700, 120);
 
-  // Expand WorkTraceFold to verify structured thinking + tool rows (and no fake "• Read" bullets in prose)
+  // Expand WorkTraceFold to verify exact chronological ordering: interim prose -> Read tool -> Bash tool -> Thought -> final answer
   await workFoldBtn.click();
   assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "true");
   const draftText = await p.locator(".draft").first().innerText();
@@ -774,6 +784,32 @@ try {
   assert.equal(await p.locator(".tool-row").count(), 2);
   assert.equal(await p.locator(".thought-row").count(), 1);
   assert.equal(await p.locator(".accept-btn").count(), 0);
+  const expandedOrder = await p.locator(".draft").first().evaluate((draftEl) => {
+    const foldProse = draftEl.querySelector(".work-fold-body .work-fold-prose");
+    const tools = draftEl.querySelectorAll(".work-fold-body .tool-row");
+    const thought = draftEl.querySelector(".work-fold-body .thought-row");
+    const finalAns = draftEl.querySelector(":scope > .answer.drost-md");
+    const top = (el) => (el ? Math.round(el.getBoundingClientRect().top) : -1);
+    return {
+      proseTop: top(foldProse),
+      tool1Top: top(tools[0]),
+      tool2Top: top(tools[1]),
+      thoughtTop: top(thought),
+      finalTop: top(finalAns),
+    };
+  });
+  assert(
+    expandedOrder.proseTop > 0 &&
+      expandedOrder.proseTop < expandedOrder.tool1Top &&
+      expandedOrder.tool1Top < expandedOrder.tool2Top &&
+      expandedOrder.tool2Top < expandedOrder.thoughtTop &&
+      expandedOrder.thoughtTop < expandedOrder.finalTop,
+    `Expected chronological fold order prose -> tool1 -> tool2 -> thought -> final, got ${JSON.stringify(expandedOrder)}`,
+  );
+  await p.screenshot({
+    path: `${screens}/studio-03g-work-fold-expanded.png`,
+    scale: "css",
+  });
   await workFoldBtn.click();
   assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "false");
 

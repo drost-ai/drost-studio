@@ -236,6 +236,7 @@ test("a prompt timeout preserves the last live plan, not load history", async (t
   await runner.start();
   const reply = await runner.prompt(1, "wait");
   assert.ok(reply.error);
+  assert.match(reply.error, /timed out after 1s without activity/i);
   assert.deepEqual(reply.plan, [checking]);
   assert.equal(runner.closed, true);
   await exited;
@@ -244,6 +245,38 @@ test("a prompt timeout preserves the last live plan, not load history", async (t
     ["plan", "lost"],
   );
   assert.deepEqual(methods(), ["initialize", "session/load", "session/prompt"]);
+});
+
+test("idle watchdog resets on live ACP activity and pauses while awaiting user permission", async (t) => {
+  let pendingReqId = null;
+  const { runner } = launch(
+    t,
+    "minimal",
+    { timeoutMs: 180 },
+    (frame) => {
+      if (frame.type === "permission_request") {
+        pendingReqId = frame.requestId;
+      }
+    },
+  );
+  await runner.start();
+
+  // Turn 1 runs ~390ms (> 2x timeoutMs=180ms) while emitting periodic thoughts & tool calls every 65ms
+  const activeReply = await runner.prompt(1, "heartbeat");
+  assert.equal(activeReply.error, undefined);
+  assert.equal(activeReply.reason, "end_turn");
+  assert.equal(activeReply.answer, "active completion");
+  assert.equal(activeReply.toolCalls.length, 5);
+
+  // Turn 2 pauses on a human permission card for 300ms (> timeoutMs=180ms) without timing out
+  const permTurn = runner.prompt(2, "ask:valid");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(runner.closed, false);
+  assert.ok(pendingReqId, "Expected pending permission request");
+  assert.equal(runner.resolvePermission(pendingReqId, "once"), true);
+  const permReply = await permTurn;
+  assert.equal(permReply.error, undefined);
+  assert.equal(permReply.answer, "selected");
 });
 
 test("prompt errors retain the admitted plan and stopping rejects late updates", async (t) => {

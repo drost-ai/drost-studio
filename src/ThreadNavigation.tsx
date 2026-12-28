@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { IconButton } from "./Controls";
 import type { CaseRun } from "./api";
+import { visibleSettledRunAnswer } from "./turnFold";
 
 // No message content goes to browser storage. A null position follows the tail.
 const positions = new Map<string, number | null>();
@@ -411,7 +412,7 @@ export function TurnScrubber({
         const rawAnswer =
           run.status === "running"
             ? (liveChunks[run.id] ?? run.answer)
-            : run.answer;
+            : visibleSettledRunAnswer(run);
         const answerSnippet = rawAnswer
           ? stripMarkdownPreview(rawAnswer)
           : run.status === "running"

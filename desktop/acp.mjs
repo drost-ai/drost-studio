@@ -144,6 +144,70 @@ function extractToolOutput(update) {
   return null;
 }
 
+class IdleTimeoutError extends Error {
+  constructor(ms) {
+    super(`Idle timed out after ${ms}ms`);
+    this.name = "IdleTimeoutError";
+  }
+}
+
+function createIdleWatchdog(idleMs, signal) {
+  let timer;
+  let paused = false;
+  let settled = false;
+  let rejectPromise;
+  let onAbort;
+
+  const arm = () => {
+    clearTimeout(timer);
+    if (settled || paused) return;
+    timer = setTimeout(() => {
+      if (settled || paused) return;
+      settled = true;
+      rejectPromise(new IdleTimeoutError(idleMs));
+    }, idleMs);
+  };
+
+  const promise = new Promise((_, reject) => {
+    rejectPromise = reject;
+    if (signal) {
+      onAbort = () => {
+        settled = true;
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    arm();
+  });
+
+  return {
+    promise,
+    touch() {
+      if (!settled && !paused) arm();
+    },
+    pause() {
+      paused = true;
+      clearTimeout(timer);
+    },
+    resume() {
+      if (!settled) {
+        paused = false;
+        arm();
+      }
+    },
+    dispose() {
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
 async function within(work, ms, signal) {
   let timer, onAbort;
   try {
@@ -228,7 +292,7 @@ export class AcpSessionRunner {
     const stream = ndJsonStream(
       Writable.toWeb(child.stdin),
       Readable.toWeb(child.stdout),
-      { maxMessageBytes: 1024 * 1024 },
+      { maxMessageBytes: 4 * 1024 * 1024 },
     );
     stream.readable = stream.readable.pipeThrough(
       new TransformStream({ transform: filterPlans }),
@@ -284,6 +348,7 @@ export class AcpSessionRunner {
               optionIds,
               turn,
             });
+            turn.syncPause?.();
             try {
               this.#emit({
                 type: "permission_request",
@@ -301,6 +366,7 @@ export class AcpSessionRunner {
         sessionUpdate: async ({ sessionId, update }) => {
           const turn = this.#busy;
           if (this.closed || !this.#sid || sessionId !== this.#sid) return;
+          turn?.touch?.();
 
           if (update.sessionUpdate === "current_mode_update") {
             if (typeof update.currentModeId === "string") {
@@ -335,7 +401,7 @@ export class AcpSessionRunner {
           ) {
             const delta = update.content.text;
             turn.bytes += Buffer.byteLength(delta);
-            if (turn.bytes > 1024 * 1024) {
+            if (turn.bytes > 4 * 1024 * 1024) {
               this.#fail();
               return;
             }
@@ -356,7 +422,7 @@ export class AcpSessionRunner {
             const delta = update.content.text;
             if (
               Buffer.byteLength(turn.thinking) + Buffer.byteLength(delta) <=
-              262144
+              2 * 1024 * 1024
             ) {
               turn.thinking += delta;
               this.#emit?.({
@@ -430,6 +496,7 @@ export class AcpSessionRunner {
     const pending = this.#pendingPermissions.get(requestId);
     if (!pending) return false;
     this.#pendingPermissions.delete(requestId);
+    pending.turn?.syncPause?.();
     if (
       !this.closed &&
       pending.turn === this.#busy &&
@@ -579,6 +646,7 @@ export class AcpSessionRunner {
       return { error: "This turn was already submitted." };
     }
     this.#sentTurns.add(id);
+    const watchdog = createIdleWatchdog(this.#timeout, this.#lifetime.signal);
     const turn = (this.#busy = {
       id,
       bytes: 0,
@@ -586,6 +654,11 @@ export class AcpSessionRunner {
       answer: "",
       thinking: "",
       toolCalls: new Map(),
+      touch: () => watchdog.touch(),
+      syncPause: () => {
+        if (this.#pendingPermissions.size > 0) watchdog.pause();
+        else watchdog.resume();
+      },
     });
     const output = () => ({
       answer: turn.answer,
@@ -594,14 +667,13 @@ export class AcpSessionRunner {
       ...(turn.plan && { plan: turn.plan }),
     });
     try {
-      const result = await within(
+      const result = await Promise.race([
         this.#client.prompt({
           sessionId: this.#sid,
           prompt: [{ type: "text", text }],
         }),
-        this.#timeout,
-        this.#lifetime.signal,
-      );
+        watchdog.promise,
+      ]);
       const usage = reportedUsage(result.usage);
       return {
         reason: result.stopReason,
@@ -609,6 +681,18 @@ export class AcpSessionRunner {
         ...output(),
       };
     } catch (error) {
+      if (error instanceof IdleTimeoutError) {
+        this.#fail();
+        const mins = Math.floor(this.#timeout / 60000);
+        const label =
+          mins >= 1
+            ? `${mins}m`
+            : `${Math.max(1, Math.round(this.#timeout / 1000))}s`;
+        return {
+          error: `Agent timed out after ${label} without activity. Retry or send a follow-up to continue.`,
+          ...output(),
+        };
+      }
       if (
         Number.isInteger(error?.code) &&
         !this.closed &&
@@ -626,6 +710,7 @@ export class AcpSessionRunner {
         ...output(),
       };
     } finally {
+      watchdog.dispose();
       this.#cancelPendingPermissions();
       this.#busy = undefined;
       clearTimeout(this.#cancelTimer);

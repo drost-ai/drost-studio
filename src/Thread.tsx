@@ -57,6 +57,7 @@ import { FileLinkContext, type FileLinkOpenOptions } from "./FileLinkContext";
 import { ModelPicker, type SelectedModel } from "./ModelPicker";
 
 import { ThreadFind, TurnScrubber, useThreadScroll } from "./ThreadNavigation";
+import { partitionSettledTurn } from "./turnFold";
 import {
   Attachment,
   CompletionList,
@@ -425,8 +426,8 @@ function ThinkingRow({ text, running }: { text: string; running: boolean }) {
     text
       .trim()
       .split("\n")
-      .find((l) => l.trim().length > 0)
-      ?.slice(0, 88) || "Model reasoning";
+      .map((l) => l.replace(/^[#>*_`~-\s]+/, "").replace(/\s+/g, " ").trim())
+      .find((l) => l.length > 0) || "Model reasoning";
 
   return (
     <div className="thought-row">
@@ -440,8 +441,8 @@ function ThinkingRow({ text, running }: { text: string; running: boolean }) {
           size={13}
           className={`tool-chevron ${open ? "rotated" : ""}`}
         />
-        <Sparkles size={13} className="teal" />
-        <span className="tool-name">{running ? "Thinking…" : "Reasoning"}</span>
+        <Brain size={13} className="thought-icon" />
+        <span className="tool-name">{running ? "Thinking…" : "Thought"}</span>
         <span className="tool-target truncate muted">{firstLine}</span>
       </button>
       {open && (
@@ -946,14 +947,20 @@ function LiveRunningTurn({
 
 function WorkTraceFold({
   run,
+  foldSegments,
+  hasChronologicalSegments,
   thoughtText,
   toolCalls,
   hasAnswer,
+  onClickRef,
 }: {
   run: CaseRun;
+  foldSegments?: TurnSegment[];
+  hasChronologicalSegments?: boolean;
   thoughtText: string;
   toolCalls: ToolCallRecord[];
   hasAnswer: boolean;
+  onClickRef: (refId: string) => void;
 }) {
   const live = run.status === "running";
   const [expanded, setExpanded] = useState(false);
@@ -965,7 +972,17 @@ function WorkTraceFold({
     return () => window.clearInterval(timer);
   }, [live]);
 
-  if (!thoughtText && toolCalls.length === 0) return null;
+  const toolMap = useMemo(() => {
+    const m = new Map<string, ToolCallRecord>();
+    for (const tc of toolCalls) m.set(tc.id, tc);
+    return m;
+  }, [toolCalls]);
+
+  if (hasChronologicalSegments) {
+    if (!foldSegments || foldSegments.length === 0) return null;
+  } else if (!thoughtText && toolCalls.length === 0) {
+    return null;
+  }
 
   const duration = formatRunDuration(run, now);
   const activeTool = [...toolCalls]
@@ -991,18 +1008,45 @@ function WorkTraceFold({
         <span>{label}</span>
         {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
       </button>
-      <div className="work-fold-body" hidden={!expanded}>
-        {thoughtText && (
-          <ThinkingRow text={thoughtText} running={live} />
-        )}
-        {toolCalls.length > 0 && (
-          <div className="tool-list" aria-label="Tool executions">
-            {toolCalls.map((tc) => (
-              <ToolCallRow key={tc.id} tool={tc} running={live} />
-            ))}
-          </div>
-        )}
-      </div>
+      {expanded && (
+        <div className="work-fold-body" aria-label="Execution trace">
+          {hasChronologicalSegments && foldSegments ? (
+            foldSegments.map((seg) => {
+              if (seg.kind === "thought") {
+                return <ThinkingRow key={seg.id} text={seg.text} running={live} />;
+              }
+              if (seg.kind === "tool") {
+                const tc = toolMap.get(seg.toolId);
+                if (!tc) return null;
+                return <ToolCallRow key={seg.id} tool={tc} running={live} />;
+              }
+              if (seg.kind === "text" && seg.text.trim()) {
+                return (
+                  <div key={seg.id} className="work-fold-prose">
+                    <FormattedDraft
+                      text={seg.text}
+                      streaming={false}
+                      onClickRef={onClickRef}
+                    />
+                  </div>
+                );
+              }
+              return null;
+            })
+          ) : (
+            <>
+              {thoughtText && <ThinkingRow text={thoughtText} running={live} />}
+              {toolCalls.length > 0 && (
+                <div className="tool-list" aria-label="Tool executions">
+                  {toolCalls.map((tc) => (
+                    <ToolCallRow key={tc.id} tool={tc} running={live} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1287,6 +1331,29 @@ export function Thread({
         const runPermissions = pendingPermissions.filter(
           (p) => p.runId === run.id,
         );
+        const settledPartition =
+          run.status !== "running"
+            ? partitionSettledTurn({
+                segments: run.segments,
+                streamedText,
+                thoughtText,
+                toolCalls,
+              })
+            : null;
+        const copyableAnswer =
+          settledPartition && settledPartition.hasChronologicalSegments
+            ? settledPartition.visibleAnswerText || streamedText
+            : streamedText;
+        const handleOpenRef = (refId: string) => {
+          const revMatch = refId.match(/^E(\d+)#/);
+          const revNum = revMatch ? Number(revMatch[1]) : run.revision;
+          openDialog({
+            kind: "evidence",
+            revision: revNum,
+            highlightRef: refId,
+            runId: run.id,
+          });
+        };
 
         const isIsolatedTurn =
           run.kind === "second_opinion" || run.kind === "handoff";
@@ -1345,43 +1412,58 @@ export function Thread({
                   toolCalls={toolCalls}
                   activity={liveActivity[run.id]}
                   hasPendingPermission={runPermissions.length > 0}
-                  onClickRef={(refId) => {
-                    const revMatch = refId.match(/^E(\d+)#/);
-                    const revNum = revMatch
-                      ? Number(revMatch[1])
-                      : run.revision;
-                    openDialog({
-                      kind: "evidence",
-                      revision: revNum,
-                      highlightRef: refId,
-                      runId: run.id,
-                    });
-                  }}
+                  onClickRef={handleOpenRef}
                 />
               ) : (
                 <>
                   <WorkTraceFold
                     run={run}
+                    foldSegments={settledPartition?.foldSegments}
+                    hasChronologicalSegments={
+                      settledPartition?.hasChronologicalSegments
+                    }
                     thoughtText={thoughtText}
                     toolCalls={toolCalls}
                     hasAnswer={Boolean(streamedText)}
+                    onClickRef={handleOpenRef}
                   />
-                  {streamedText ? (
+                  {settledPartition?.hasChronologicalSegments ? (
+                    settledPartition.tailSegments.map((seg) => {
+                      if (seg.kind === "text" && seg.text.trim()) {
+                        return (
+                          <FormattedDraft
+                            key={seg.id}
+                            text={seg.text}
+                            streaming={false}
+                            onClickRef={handleOpenRef}
+                          />
+                        );
+                      }
+                      if (seg.kind === "tool") {
+                        const tc = toolCalls.find((t) => t.id === seg.toolId);
+                        if (!tc) return null;
+                        return (
+                          <div key={seg.id} className="tool-list">
+                            <ToolCallRow tool={tc} running={false} />
+                          </div>
+                        );
+                      }
+                      if (seg.kind === "thought" && seg.text.trim()) {
+                        return (
+                          <ThinkingRow
+                            key={seg.id}
+                            text={seg.text}
+                            running={false}
+                          />
+                        );
+                      }
+                      return null;
+                    })
+                  ) : streamedText ? (
                     <FormattedDraft
                       text={streamedText}
                       streaming={false}
-                      onClickRef={(refId) => {
-                        const revMatch = refId.match(/^E(\d+)#/);
-                        const revNum = revMatch
-                          ? Number(revMatch[1])
-                          : run.revision;
-                        openDialog({
-                          kind: "evidence",
-                          revision: revNum,
-                          highlightRef: refId,
-                          runId: run.id,
-                        });
-                      }}
+                      onClickRef={handleOpenRef}
                     />
                   ) : null}
                 </>
@@ -1425,8 +1507,8 @@ export function Thread({
 
               {run.status !== "running" && (
                 <div className="dc-actions dc-turn-foot">
-                  {streamedText && (
-                    <CopyText label="Copy" text={streamedText} />
+                  {copyableAnswer && (
+                    <CopyText label="Copy" text={copyableAnswer} />
                   )}
                   <button
                     type="button"

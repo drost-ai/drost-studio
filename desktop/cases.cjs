@@ -23,6 +23,8 @@ const LEGACY_FAKE_PROJECT_IDS = new Set([
 
 const CITATION_REGEX = /\[?(E\d+#(?:file-\d+|\d{1,4}))\]?/g;
 
+const MAX_TURN_SEGMENTS = 4000;
+
 function appendTurnSegment(segments, kind, value) {
   if (!Array.isArray(segments)) return;
   if (kind === "thought" || kind === "text") {
@@ -32,7 +34,7 @@ function appendTurnSegment(segments, kind, value) {
       last.text += value;
       return;
     }
-    if (segments.length >= 400) {
+    if (segments.length >= MAX_TURN_SEGMENTS) {
       const fallback = [...segments].reverse().find((s) => s.kind === kind);
       if (fallback) {
         fallback.text += value;
@@ -48,7 +50,7 @@ function appendTurnSegment(segments, kind, value) {
   }
   if (kind === "tool" && typeof value === "string" && value) {
     if (segments.some((s) => s.kind === "tool" && s.toolId === value)) return;
-    if (segments.length >= 400) return;
+    if (segments.length >= MAX_TURN_SEGMENTS) return;
     segments.push({
       id: `seg-tool-${value}`,
       kind: "tool",

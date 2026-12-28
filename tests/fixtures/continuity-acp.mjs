@@ -171,6 +171,31 @@ for await (const line of createInterface({ input: process.stdin })) {
         });
         break;
       }
+      if (text === "heartbeat") {
+        let stepNum = 0;
+        const tick = setInterval(() => {
+          stepNum += 1;
+          if (stepNum <= 5) {
+            update("agent_thought_chunk", {
+              content: { type: "text", text: `step ${stepNum}\n` },
+            });
+            update("tool_call", {
+              toolCallId: `hb-${stepNum}`,
+              title: `Probe ${stepNum}`,
+              name: "Bash",
+              kind: "execute",
+              status: "completed",
+            });
+          } else {
+            clearInterval(tick);
+            update("agent_message_chunk", {
+              content: { type: "text", text: "active completion" },
+            });
+            respond(id, { stopReason: "end_turn" });
+          }
+        }, 65);
+        break;
+      }
       if (text.startsWith("ask:")) {
         ask(id, text.slice(4));
         break;
