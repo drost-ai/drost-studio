@@ -153,6 +153,17 @@ export type PlanEntry = {
   status: "pending" | "in_progress" | "completed";
   priority: "high" | "medium" | "low";
 };
+
+export type TurnSegment =
+  | { id: string; kind: "thought"; text: string }
+  | { id: string; kind: "text"; text: string }
+  | { id: string; kind: "tool"; toolId: string };
+
+export type LiveRunActivity = {
+  kind: "thinking" | "streaming" | "tool";
+  at: number;
+};
+
 export type CaseRun = {
   routeVersion?: string;
   continuity?: string;
@@ -187,6 +198,7 @@ export type CaseRun = {
   thinking?: string;
   plan?: PlanEntry[];
   toolCalls?: ToolCallRecord[];
+  segments?: TurnSegment[];
   status: "running" | "interrupted" | "completed" | "cancelled" | "failed";
   stopReason: string | null;
   error: string | null;
@@ -263,6 +275,7 @@ export type CaseSummary = ThreadFields & {
   permissionMode?: PermissionModeId;
   status: "Working" | "Active" | "Settled";
   running: boolean;
+  runningStartedAt?: string | null;
   pinned: boolean;
   currentRevision: number;
   runCount: number;

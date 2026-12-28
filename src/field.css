@@ -78,6 +78,40 @@
 .fd-pulse {
   color: var(--accent);
 }
+.fw-working-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  font-size: 11px;
+  font-weight: 520;
+  color: #26d4da;
+  white-space: nowrap;
+  flex: none;
+  padding: 0 8px;
+  gap: 5.5px;
+  border-radius: 999px;
+  border: 1px solid rgba(38, 212, 218, 0.28);
+  background: rgba(0, 198, 205, 0.1);
+  font-variant-numeric: tabular-nums;
+}
+.fw-working-pill:hover {
+  background: rgba(0, 198, 205, 0.16);
+  border-color: rgba(38, 212, 218, 0.42);
+}
+.fw-working-ring {
+  flex: none;
+  color: #26d4da;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fw-working-ring {
+    animation: fw-ring-spin 2.8s linear infinite;
+  }
+}
+@keyframes fw-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .ws-tabs {
   background: transparent;
   padding: 0 20px 4px;
@@ -111,7 +145,8 @@
   opacity: 0.42;
 }
 @container work (max-width:810px) {
-  .top .fw-mode {
+  .top .fw-mode,
+  .top .fw-working-pill {
     display: none;
   }
   .top .path {

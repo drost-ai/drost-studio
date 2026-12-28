@@ -8,6 +8,7 @@ import {
   Pencil,
   Quote,
   BookmarkPlus,
+  Brain,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -43,11 +44,13 @@ import {
   type CaseDetail,
   type CaseRun,
   type Draft,
+  type LiveRunActivity,
   type PendingPermissionRequest,
   type PermissionModeId,
   type ProvidersSnapshot,
   type SourceFile,
   type ToolCallRecord,
+  type TurnSegment,
 } from "./api";
 import { CopyText, FormattedDraft, IconButton } from "./Controls";
 import { FileLinkContext, type FileLinkOpenOptions } from "./FileLinkContext";
@@ -654,11 +657,291 @@ function formatRunDuration(run: CaseRun, nowMs: number): string {
   const end =
     run.status === "running" ? nowMs : Date.parse(run.completedAt || "");
   if (!Number.isFinite(started) || !Number.isFinite(end)) return "1s";
-  const seconds = Math.max(1, Math.round((end - started) / 1000));
+  const seconds = Math.max(1, Math.floor((end - started) / 1000));
   if (seconds < 60) return `${seconds}s`;
   const mins = Math.floor(seconds / 60);
   const rem = seconds % 60;
   return rem ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
+function formatLiveToolLabel(tool: ToolCallRecord): string {
+  const rec =
+    tool.input && typeof tool.input === "object"
+      ? (tool.input as Record<string, unknown>)
+      : null;
+  const clean = (v: unknown) =>
+    typeof v === "string" ? v.split("\n")[0].replace(/\s+/g, " ").trim() : "";
+
+  if (tool.name === "Bash" || tool.kind === "execute") {
+    const desc = clean(rec?.description) || clean(rec?.command);
+    const fallback = tool.title
+      ? tool.title.replace(/^Bash\s*:?\s*/i, "").trim()
+      : "";
+    const detail = desc || fallback;
+    return detail ? `Running · ${detail}` : "Running command";
+  }
+  const target = summarizeToolTarget(tool);
+  if (tool.name === "Read" || tool.kind === "read") {
+    return target ? `Reading · ${target}` : "Read";
+  }
+  if (tool.name === "Edit" || tool.name === "Write" || tool.kind === "edit") {
+    return target ? `Editing · ${target}` : tool.name || "Edit";
+  }
+  if (tool.name === "Grep" || tool.name === "Glob" || tool.kind === "search") {
+    return target ? `Searching · ${target}` : tool.name || "Search";
+  }
+  if (target && target !== tool.name && target !== tool.title) {
+    return `${tool.name || tool.title || "Tool"} · ${target}`;
+  }
+  return tool.title || tool.name || "Working";
+}
+
+function ShimmerText({ text }: { text: string }) {
+  return <span className="live-shimmer-text truncate">{text}</span>;
+}
+
+function LiveThoughtSegmentRow({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const cleaned = text
+    .replace(/^[#>*_`~-\s]+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  return (
+    <div className="live-thought-item">
+      <button
+        type="button"
+        className="live-step-row"
+        aria-expanded={open}
+        title="Click to inspect model reasoning"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Brain size={13.5} className="live-step-icon" />
+        <span className="live-step-label truncate">{cleaned}</span>
+      </button>
+      {open && (
+        <div className="tool-row-body live-step-body">
+          <div className="tool-detail-label split">
+            Reported reasoning <CopyText label="Copy reasoning" text={text} />
+          </div>
+          <pre className="tool-pre thought-pre" tabIndex={0}>
+            {text.trim()}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LiveToolSegmentRow({
+  tool,
+  shimmer = false,
+}: {
+  tool: ToolCallRecord;
+  shimmer?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const fileCtx = useContext(FileLinkContext);
+  const label = formatLiveToolLabel(tool);
+  const hasDetails =
+    tool.input != null ||
+    Boolean(tool.output || tool.locations?.length || tool.title);
+  const input =
+    open && tool.input != null
+      ? typeof tool.input === "string"
+        ? tool.input
+        : JSON.stringify(tool.input, null, 2)
+      : "";
+
+  return (
+    <div
+      className={`live-tool-item ${shimmer ? "live-tail-item" : ""}`}
+      role={shimmer ? "status" : undefined}
+    >
+      <button
+        type="button"
+        className={`live-step-row ${shimmer ? "is-shimmer" : ""}`}
+        aria-expanded={open}
+        disabled={!hasDetails}
+        title={tool.title || label}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="live-step-icon">
+          <ToolIcon name={tool.name} kind={tool.kind} />
+        </span>
+        {shimmer ? (
+          <ShimmerText text={label} />
+        ) : (
+          <span className="live-step-label truncate">{label}</span>
+        )}
+        {!shimmer && tool.status === "failed" && (
+          <CircleSlash size={12.5} className="perm-warn" />
+        )}
+      </button>
+      {open && hasDetails && (
+        <div className="tool-row-body live-step-body">
+          {tool.title && <div>{tool.title}</div>}
+          {tool.locations?.map((location, i) =>
+            fileCtx?.enabled ? (
+              <button
+                key={i}
+                type="button"
+                className="code tool-loc-link"
+                onClick={() => fileCtx.openFileLink(location)}
+              >
+                {location}
+              </button>
+            ) : (
+              <div key={i} className="code">
+                {location}
+              </div>
+            ),
+          )}
+          {input && (
+            <ToolDetail label="Input" text={input} copyLabel="Copy input" />
+          )}
+          {tool.output && (
+            <ToolDetail
+              label={tool.status === "failed" ? "Status / Error" : "Output"}
+              failed={tool.status === "failed"}
+              text={tool.output}
+              copyLabel="Copy output"
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LiveRunningTurn({
+  run,
+  segments,
+  thoughtText,
+  streamedText,
+  toolCalls,
+  activity,
+  hasPendingPermission,
+  onClickRef,
+}: {
+  run: CaseRun;
+  segments?: TurnSegment[];
+  thoughtText: string;
+  streamedText: string;
+  toolCalls: ToolCallRecord[];
+  activity?: LiveRunActivity;
+  hasPendingPermission: boolean;
+  onClickRef: (refId: string) => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const duration = formatRunDuration(run, now);
+  const toolMap = useMemo(() => {
+    const m = new Map<string, ToolCallRecord>();
+    for (const tc of toolCalls) m.set(tc.id, tc);
+    return m;
+  }, [toolCalls]);
+
+  const activeTool = useMemo(
+    () =>
+      [...toolCalls]
+        .reverse()
+        .find((t) => t.status === "in_progress" || t.status === "pending"),
+    [toolCalls],
+  );
+
+  const orderedSegments = useMemo(() => {
+    const list: TurnSegment[] = [];
+    if (segments && segments.length > 0) {
+      for (const s of segments) list.push(s);
+      if (
+        streamedText &&
+        !list.some((s) => s.kind === "text" && s.text.length > 0)
+      ) {
+        list.push({ id: "fallback-text", kind: "text", text: streamedText });
+      }
+      for (const tc of toolCalls) {
+        if (!list.some((s) => s.kind === "tool" && s.toolId === tc.id)) {
+          list.push({
+            id: `fallback-tool-${tc.id}`,
+            kind: "tool",
+            toolId: tc.id,
+          });
+        }
+      }
+      return list;
+    }
+    if (thoughtText) {
+      list.push({ id: "fb-thought", kind: "thought", text: thoughtText });
+    }
+    for (const tc of toolCalls) {
+      list.push({ id: `fb-tool-${tc.id}`, kind: "tool", toolId: tc.id });
+    }
+    if (streamedText) {
+      list.push({ id: "fb-text", kind: "text", text: streamedText });
+    }
+    return list;
+  }, [segments, thoughtText, streamedText, toolCalls]);
+
+  const activelyStreamingText =
+    !activeTool &&
+    activity?.kind === "streaming" &&
+    now - activity.at < 900;
+
+  return (
+    <div className="live-turn-work" data-testid="live-turn-work">
+      <div className="live-work-header" role="status" aria-live="polite">
+        <span>Working for {duration}</span>
+      </div>
+      <div className="live-work-stream">
+        {orderedSegments.map((seg, idx) => {
+          if (seg.kind === "thought") {
+            return <LiveThoughtSegmentRow key={seg.id} text={seg.text} />;
+          }
+          if (seg.kind === "tool") {
+            const tc = toolMap.get(seg.toolId);
+            if (!tc) return null;
+            if (!hasPendingPermission && activeTool?.id === tc.id) {
+              return null;
+            }
+            return <LiveToolSegmentRow key={seg.id} tool={tc} />;
+          }
+          if (seg.kind === "text" && seg.text) {
+            return (
+              <div key={seg.id} className="live-prose-segment">
+                <FormattedDraft
+                  text={seg.text}
+                  streaming={idx === orderedSegments.length - 1}
+                  onClickRef={onClickRef}
+                />
+              </div>
+            );
+          }
+          return null;
+        })}
+
+        {!hasPendingPermission &&
+          (activeTool ? (
+            <LiveToolSegmentRow tool={activeTool} shimmer />
+          ) : (
+            <div className="live-step-row live-tail-row" role="status">
+              {activelyStreamingText ? (
+                <Sparkles size={13.5} className="live-step-icon" />
+              ) : (
+                <Brain size={13.5} className="live-step-icon" />
+              )}
+              <ShimmerText
+                text={activelyStreamingText ? "Responding" : "Thinking"}
+              />
+            </div>
+          ))}
+      </div>
+    </div>
+  );
 }
 
 function WorkTraceFold({
@@ -730,6 +1013,8 @@ export function Thread({
   liveChunks,
   liveThoughts,
   liveTools,
+  liveSegments = {},
+  liveActivity = {},
   pendingPermissions,
   openDialog,
   onOpenFileLink,
@@ -744,6 +1029,8 @@ export function Thread({
   liveChunks: Record<string, string>;
   liveThoughts: Record<string, string>;
   liveTools: Record<string, ToolCallRecord[]>;
+  liveSegments?: Record<string, TurnSegment[]>;
+  liveActivity?: Record<string, LiveRunActivity>;
   pendingPermissions: PendingPermissionRequest[];
   openDialog: (t: DialogTopic) => void;
   onOpenFileLink?: (target: string, options?: FileLinkOpenOptions) => void;
@@ -1028,17 +1315,13 @@ export function Thread({
             )}
 
             <article className="draft" data-state={run.status}>
-              {(isIsolatedTurn || run.status === "running") && (
+              {isIsolatedTurn && (
                 <div className="byline quiet-byline">
-                  {isIsolatedTurn && (
-                    <>
-                      <b>{runBadgeLabel(run, c.mode)}</b>
-                      <span className="truncate">
-                        {run.runtimeName} · {run.model}
-                      </span>
-                      {!coding && <span className="code">E{run.revision}</span>}
-                    </>
-                  )}
+                  <b>{runBadgeLabel(run, c.mode)}</b>
+                  <span className="truncate">
+                    {run.runtimeName} · {run.model}
+                  </span>
+                  {!coding && <span className="code">E{run.revision}</span>}
                   <div className="grow" />
                   {run.status === "running" && (
                     <button
@@ -1053,59 +1336,56 @@ export function Thread({
                 </div>
               )}
 
-              <WorkTraceFold
-                run={run}
-                thoughtText={thoughtText}
-                toolCalls={toolCalls}
-                hasAnswer={Boolean(streamedText)}
-              />
-
-              {streamedText ? (
+              {run.status === "running" ? (
+                <LiveRunningTurn
+                  run={run}
+                  segments={liveSegments[run.id] ?? run.segments}
+                  thoughtText={thoughtText}
+                  streamedText={streamedText}
+                  toolCalls={toolCalls}
+                  activity={liveActivity[run.id]}
+                  hasPendingPermission={runPermissions.length > 0}
+                  onClickRef={(refId) => {
+                    const revMatch = refId.match(/^E(\d+)#/);
+                    const revNum = revMatch
+                      ? Number(revMatch[1])
+                      : run.revision;
+                    openDialog({
+                      kind: "evidence",
+                      revision: revNum,
+                      highlightRef: refId,
+                      runId: run.id,
+                    });
+                  }}
+                />
+              ) : (
                 <>
-                  <FormattedDraft
-                    text={streamedText}
-                    streaming={run.status === "running"}
-                    onClickRef={(refId) => {
-                      const revMatch = refId.match(/^E(\d+)#/);
-                      const revNum = revMatch
-                        ? Number(revMatch[1])
-                        : run.revision;
-                      openDialog({
-                        kind: "evidence",
-                        revision: revNum,
-                        highlightRef: refId,
-                        runId: run.id,
-                      });
-                    }}
+                  <WorkTraceFold
+                    run={run}
+                    thoughtText={thoughtText}
+                    toolCalls={toolCalls}
+                    hasAnswer={Boolean(streamedText)}
                   />
-                  {run.status === "running" &&
-                    runPermissions.length === 0 &&
-                    toolCalls.some(
-                      (t) =>
-                        t.status === "in_progress" || t.status === "pending",
-                    ) && (
-                      <p role="status" className="caption streaming-tool-tail">
-                        <LoaderCircle size={12} className="spin muted" />
-                        <span>
-                          {[...toolCalls]
-                            .reverse()
-                            .find(
-                              (t) =>
-                                t.status === "in_progress" ||
-                                t.status === "pending",
-                            )?.title || "Working…"}
-                        </span>
-                      </p>
-                    )}
+                  {streamedText ? (
+                    <FormattedDraft
+                      text={streamedText}
+                      streaming={false}
+                      onClickRef={(refId) => {
+                        const revMatch = refId.match(/^E(\d+)#/);
+                        const revNum = revMatch
+                          ? Number(revMatch[1])
+                          : run.revision;
+                        openDialog({
+                          kind: "evidence",
+                          revision: revNum,
+                          highlightRef: refId,
+                          runId: run.id,
+                        });
+                      }}
+                    />
+                  ) : null}
                 </>
-              ) : run.status === "running" &&
-                runPermissions.length === 0 &&
-                !thoughtText &&
-                toolCalls.length === 0 ? (
-                <p role="status" className="caption streaming-wait">
-                  Thinking…
-                </p>
-              ) : null}
+              )}
 
               {runPermissions.map((req) => (
                 <PermissionPromptCard
@@ -1143,11 +1423,11 @@ export function Thread({
                 </div>
               )}
 
-              <div className="dc-actions dc-turn-foot">
-                {streamedText && (
-                  <CopyText label="Copy" text={streamedText} />
-                )}
-                {run.status !== "running" && (
+              {run.status !== "running" && (
+                <div className="dc-actions dc-turn-foot">
+                  {streamedText && (
+                    <CopyText label="Copy" text={streamedText} />
+                  )}
                   <button
                     type="button"
                     aria-label="Branch from here"
@@ -1156,76 +1436,76 @@ export function Thread({
                   >
                     <GitBranch size={13} />
                   </button>
-                )}
-                {run.status !== "running" && !locked && (
-                  <button
-                    type="button"
-                    aria-label="Retry turn"
-                    title="Retry this turn"
-                    disabled={active}
-                    onClick={() => void act(() => onRetryRun(run))}
-                  >
-                    <RotateCcw size={12.5} />
-                  </button>
-                )}
-                {run.status !== "running" && doneTimestamp && (
-                  <time
-                    className="dc-turn-time"
-                    dateTime={run.completedAt || run.startedAt}
-                  >
-                    {doneTimestamp}
-                  </time>
-                )}
+                  {!locked && (
+                    <button
+                      type="button"
+                      aria-label="Retry turn"
+                      title="Retry this turn"
+                      disabled={active}
+                      onClick={() => void act(() => onRetryRun(run))}
+                    >
+                      <RotateCcw size={12.5} />
+                    </button>
+                  )}
+                  {doneTimestamp && (
+                    <time
+                      className="dc-turn-time"
+                      dateTime={run.completedAt || run.startedAt}
+                    >
+                      {doneTimestamp}
+                    </time>
+                  )}
 
-                {!coding && run.status === "completed" && (
-                  <>
-                    <span className="dc-foot-sep">·</span>
-                    <button
-                      type="button"
-                      className="link-inline"
-                      onClick={() =>
-                        openDialog({
-                          kind: "evidence",
-                          revision: run.revision,
-                          runId: run.id,
-                        })
-                      }
-                    >
-                      E{run.revision}
-                    </button>
-                    {snap && run.verifiedRefs.length > 0 && (
-                      <span className="provenance-ok">
-                        <CheckCircle2 size={11.5} />
-                        {run.verifiedRefs.length} matched{" "}
-                        {run.verifiedRefs.length === 1
-                          ? "citation"
-                          : "citations"}
-                      </span>
-                    )}
-                    {run.invalidRefs.length > 0 && (
-                      <span
-                        className="provenance-warn"
-                        title={`Unverified references not in E${run.revision}: ${run.invalidRefs.join(", ")}`}
+                  {!coding && run.status === "completed" && (
+                    <>
+                      <span className="dc-foot-sep">·</span>
+                      <button
+                        type="button"
+                        className="link-inline"
+                        onClick={() =>
+                          openDialog({
+                            kind: "evidence",
+                            revision: run.revision,
+                            runId: run.id,
+                          })
+                        }
                       >
-                        <AlertTriangle size={11.5} />
-                        {run.invalidRefs.length} unverified
-                      </span>
-                    )}
-                    <span className="grow" />
-                    <button
-                      type="button"
-                      className="accept-btn"
-                      disabled={!!locked || !snap}
-                      onClick={() =>
-                        openDialog({ kind: "finding", runId: run.id })
-                      }
-                    >
-                      <BookmarkPlus size={12.5} />
-                      Accept finding
-                    </button>
-                  </>
-                )}
-              </div>
+                        E{run.revision}
+                      </button>
+                      {snap && run.verifiedRefs.length > 0 && (
+                        <span className="provenance-ok">
+                          <CheckCircle2 size={11.5} />
+                          {run.verifiedRefs.length} matched{" "}
+                          {run.verifiedRefs.length === 1
+                            ? "citation"
+                            : "citations"}
+                        </span>
+                      )}
+                      {run.invalidRefs.length > 0 && (
+                        <span
+                          className="provenance-warn"
+                          title={`Unverified references not in E${run.revision}: ${run.invalidRefs.join(", ")}`}
+                        >
+                          <AlertTriangle size={11.5} />
+                          {run.invalidRefs.length} unverified
+                        </span>
+                      )}
+                      <span className="grow" />
+                      <button
+                        type="button"
+                        className="accept-btn"
+                        disabled={!!locked || !snap}
+                        onClick={() =>
+                          openDialog({ kind: "finding", runId: run.id })
+                        }
+                      >
+                        <BookmarkPlus size={12.5} />
+                        Accept finding
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </article>
           </div>
         );
@@ -1838,45 +2118,61 @@ export function Composer({
                 type="button"
                 className="send dc-stop"
                 aria-label="Stop active run"
-                title="Stop active run"
+                title="Stop generation"
                 onClick={() =>
                   void onStopActive().catch((err) =>
                     setWarning(describeError(err)),
                   )
                 }
               >
-                <Square size={11} fill="currentColor" />
+                <svg
+                  viewBox="0 0 12 12"
+                  width="11"
+                  height="11"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="1.5"
+                    y="1.5"
+                    width="9"
+                    height="9"
+                    rx="1.8"
+                    fill="currentColor"
+                  />
+                </svg>
               </button>
             )}
-            <button
-              type="button"
-              className="send"
-              disabled={
-                switching ||
-                reading ||
-                sending ||
-                !text.trim() ||
-                (!!menu && !choice)
-              }
-              onMouseDown={(e) => e.preventDefault()}
-              aria-label={
-                menu ? menuAction : queueing ? "Queue message" : "Send message"
-              }
-              title={
-                menu ? menuAction : queueing ? "Queue (Enter)" : "Send (Enter)"
-              }
-              onClick={() => void submit()}
-            >
-              {sending || reading ? (
-                <LoaderCircle size={15} className="spin" />
-              ) : menu ? (
-                <CornerDownLeft size={16} />
-              ) : queueing ? (
-                <ListPlus size={17} />
-              ) : (
-                <ArrowUp size={17} />
-              )}
-            </button>
+            {(!activeRun || Boolean(text.trim()) || Boolean(menu)) && (
+              <button
+                type="button"
+                className="send"
+                disabled={
+                  switching ||
+                  reading ||
+                  sending ||
+                  !text.trim() ||
+                  (!!menu && !choice)
+                }
+                onMouseDown={(e) => e.preventDefault()}
+                aria-label={
+                  menu ? menuAction : queueing ? "Queue message" : "Send message"
+                }
+                title={
+                  menu ? menuAction : queueing ? "Queue (Enter)" : "Send (Enter)"
+                }
+                onClick={() => void submit()}
+              >
+                {sending || reading ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : menu ? (
+                  <CornerDownLeft size={16} />
+                ) : queueing ? (
+                  <ListPlus size={17} />
+                ) : (
+                  <ArrowUp size={17} />
+                )}
+              </button>
+            )}
           </div>
         </div>
         {(menu || preview) && (

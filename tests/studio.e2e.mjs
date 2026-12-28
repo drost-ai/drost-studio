@@ -70,6 +70,14 @@ const screens = await mkdtemp(
 console.log("Screenshots:", screens);
 
 const providerRequests = [];
+let markRound3Thinking;
+const round3Thinking = new Promise((resolve) => {
+  markRound3Thinking = resolve;
+});
+let releaseRound3Final;
+const round3FinalGate = new Promise((resolve) => {
+  releaseRound3Final = resolve;
+});
 
 function sseTextStream(model, text, reasoningChunks = 0) {
   const frame = (delta, finish = null) =>
@@ -194,7 +202,17 @@ const server = createServer(async (req, res) => {
     ].join("\n");
     const fullPayload = sseTextStream(body.model, richCodingAnswer, 300);
     const frames = fullPayload.split("\n\n").filter(Boolean);
-    for (let idx = 0; idx < frames.length; idx += 25) {
+    const pauseIdx = Math.min(50, frames.length - 3);
+    for (let idx = 0; idx < pauseIdx; idx += 25) {
+      res.write(frames.slice(idx, Math.min(pauseIdx, idx + 25)).join("\n\n") + "\n\n");
+      await new Promise((r) => setTimeout(r, 8));
+    }
+    markRound3Thinking();
+    await Promise.race([
+      round3FinalGate,
+      new Promise((r) => setTimeout(r, 15000).unref()),
+    ]);
+    for (let idx = pauseIdx; idx < frames.length; idx += 25) {
       res.write(frames.slice(idx, idx + 25).join("\n\n") + "\n\n");
       await new Promise((r) => setTimeout(r, 8));
     }
@@ -451,6 +469,86 @@ try {
   await button("Agent activity").click();
   await dock.getByText(/awaiting approval/).waitFor();
   await permCard.getByRole("button", { name: "Allow once" }).click();
+
+  // Verify T3-parity live working indicators mid-run (after interim prose + completed tool calls + subsequent reasoning!)
+  await round3Thinking;
+  const liveTurn = p.locator('[data-testid="live-turn-work"]');
+  await liveTurn.waitFor();
+  assert.match(
+    await liveTurn.locator(".live-work-header").innerText(),
+    /^Working for /,
+  );
+  await liveTurn
+    .locator(".live-thought-item")
+    .filter({ hasText: "Synthesizing workspace findings." })
+    .waitFor();
+  const tailRow = liveTurn.locator(".live-tail-row");
+  await tailRow.waitFor();
+  assert.equal((await tailRow.innerText()).trim(), "Thinking");
+
+  // Verify chronological vertical layout: interim prose appears ABOVE subsequent tool/thought rows, and Thinking shimmer sits at the very bottom; Copy/Branch footer is hidden while running
+  const midRunOrder = await liveTurn.evaluate((el) => {
+    const prose = el.querySelector(".live-prose-segment");
+    const thought = el.querySelector(".live-thought-item");
+    const tail = el.querySelector(".live-tail-row");
+    const draft = el.closest(".draft");
+    return {
+      proseCount: el.querySelectorAll(".live-prose-segment").length,
+      toolCount: el.querySelectorAll(".live-tool-item").length,
+      hasProse: Boolean(prose),
+      hasThought: Boolean(thought),
+      hasTail: Boolean(tail),
+      proseTop: prose ? Math.round(prose.getBoundingClientRect().top) : 0,
+      thoughtTop: thought ? Math.round(thought.getBoundingClientRect().top) : 0,
+      tailTop: tail ? Math.round(tail.getBoundingClientRect().top) : 0,
+      footCount: draft ? draft.querySelectorAll(".dc-turn-foot").length : -1,
+    };
+  });
+  assert(
+    midRunOrder.proseCount === 1 &&
+      midRunOrder.toolCount === 2 &&
+      midRunOrder.hasProse &&
+      midRunOrder.hasThought &&
+      midRunOrder.hasTail &&
+      midRunOrder.proseTop < midRunOrder.thoughtTop &&
+      midRunOrder.thoughtTop < midRunOrder.tailTop &&
+      midRunOrder.footCount === 0,
+    `Expected chronological 1 prose -> 2 tools -> thought -> Thinking shimmer tail with 0 footers, got ${JSON.stringify(midRunOrder)}`,
+  );
+
+  // Verify top header Working pill and vibrant red circular Stop button (without redundant disabled gray Send button)
+  await p.locator(".fw-working-pill").waitFor();
+  await p.locator('button.send.dc-stop[aria-label="Stop active run"]').waitFor();
+  assert.equal(
+    await p.locator(".drost-compose button.send:not(.dc-stop)").count(),
+    0,
+  );
+
+  // Verify pinned bottom sidebar Working shelf stays visible with spinning cyan timer even when Red mode filter is selected!
+  await p
+    .getByRole("group", { name: "Filter by mode" })
+    .getByRole("button", { name: "Red" })
+    .click();
+  const workingShelf = p.locator(".rail-working-shelf");
+  await workingShelf.waitFor();
+  assert.match(
+    await workingShelf.locator(".nav-working-badge").innerText(),
+    /^Working \d+/,
+  );
+  assert(
+    (await workingShelf.innerText()).includes(
+      "Read README.md and run verification command.",
+    ),
+  );
+  await p.screenshot({
+    path: `${screens}/studio-03z-live-working-midrun.png`,
+    scale: "css",
+  });
+  await p
+    .getByRole("group", { name: "Filter by mode" })
+    .getByRole("button", { name: "All" })
+    .click();
+  releaseRound3Final();
 
   await p
     .locator(".draft")

@@ -513,15 +513,39 @@ function snoozedLabel(c: CaseSummary) {
   return `Until ${new Date(c.snoozedUntil!).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
 }
 
+function isLiveWorkingCase(c: CaseSummary) {
+  return (
+    !c.archived &&
+    !isSnoozed(c) &&
+    (c.running || c.status === "Working" || Boolean(c.needsApproval))
+  );
+}
+
+function formatWorkingElapsed(
+  startedAt: string | null | undefined,
+  fallbackAt: string,
+  nowMs: number,
+): string {
+  const ts = Date.parse(startedAt || fallbackAt);
+  if (!Number.isFinite(ts)) return "1s";
+  const sec = Math.max(1, Math.floor((nowMs - ts) / 1000));
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
 function SessionLabel({
   c,
   selected,
   selecting,
+  nowMs,
 }: {
   c: CaseSummary;
   section: string;
   selected: boolean;
   selecting: boolean;
+  nowMs: number;
 }) {
   const folderName =
     c.mode === "Coding"
@@ -565,7 +589,34 @@ function SessionLabel({
         <span className="session-scope truncate">{scopeName}</span>
         {c.pinned && <Pin size={10} aria-label="Pinned" className="teal" />}
         {c.unread && <i role="img" aria-label="Unread" className="dot" />}
-        <small className="nav-age">{formatAge(c.updatedAt)}</small>
+        {c.running || c.status === "Working" ? (
+          <span className="nav-working-badge" aria-label="Working">
+            <svg
+              className="nav-working-ring"
+              viewBox="0 0 16 16"
+              width="11.5"
+              height="11.5"
+              aria-hidden="true"
+            >
+              <circle
+                cx="8"
+                cy="8"
+                r="5.75"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeDasharray="3.1 3.1"
+              />
+            </svg>
+            <span>
+              Working{" "}
+              {formatWorkingElapsed(c.runningStartedAt, c.updatedAt, nowMs)}
+            </span>
+          </span>
+        ) : (
+          <small className="nav-age">{formatAge(c.updatedAt)}</small>
+        )}
       </span>
       <span className="session-top">
         <strong className="grow truncate">{c.title}</strong>
@@ -650,10 +701,22 @@ export function Sidebar({
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState(new Set<string>());
   const anchor = useRef<string | null>(null);
+  const railRef = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
   const drag = useRef<CaseSummary | null>(null);
   const [drop, setDrop] = useState("");
   const [, tick] = useState(0);
+  const [nowMs, setNowMs] = useState(Date.now);
+  const hasWorking = cases.some(
+    (c) => !c.archived && (c.running || c.status === "Working"),
+  );
+
+  useEffect(() => {
+    if (!hasWorking) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasWorking]);
 
   useEffect(() => {
     try {
@@ -689,12 +752,18 @@ export function Sidebar({
   );
   const projectCounts = new Map<string, number>();
   const sections = new Map<string, CaseSummary[]>();
+  const workingShelfCases = cases
+    .filter(isLiveWorkingCase)
+    .sort((a, b) => rank(a) - rank(b));
   let count = 0;
   for (const c of cases) {
     if (c.projectId)
       projectCounts.set(c.projectId, (projectCounts.get(c.projectId) ?? 0) + 1);
+    const liveWorking = isLiveWorkingCase(c);
     if (!matchesFilter(c, filter)) continue;
-    count++;
+    if (!liveWorking) count++;
+    else if (filtering) count++;
+    if (liveWorking) continue;
     const key = sectionFor(c, view.byProject && projects.length > 0);
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key)!.push(c);
@@ -715,10 +784,12 @@ export function Sidebar({
     "Archived",
   ].filter((k) => sections.has(k));
   const collapsed = (key: string) => !filtering && view.folded[key];
+  const workingShelfFolded = Boolean(view.folded.WorkingShelf);
   for (const rows of sections.values()) rows.sort((a, b) => rank(a) - rank(b));
-  const visible = sectionKeys.flatMap((k) =>
-    collapsed(k) ? [] : sections.get(k)!,
-  );
+  const visible = [
+    ...sectionKeys.flatMap((k) => (collapsed(k) ? [] : sections.get(k)!)),
+    ...(workingShelfFolded ? [] : workingShelfCases),
+  ];
   const selected = visible.filter((c) => selection.has(c.id));
   const selecting = selected.length > 0;
 
@@ -730,13 +801,20 @@ export function Sidebar({
     if (lastActive.current === activeCaseId) return;
     const c = cases.find((c) => c.id === activeCaseId);
     if (!c || creatingNew || onSettingsPage) return;
-    const key = sectionFor(c, view.byProject && projects.length > 0);
-    if (view.folded[key] && !filtering) {
-      fold(key, false);
-      return;
+    if (isLiveWorkingCase(c)) {
+      if (view.folded.WorkingShelf) {
+        fold("WorkingShelf", false);
+        return;
+      }
+    } else {
+      const key = sectionFor(c, view.byProject && projects.length > 0);
+      if (view.folded[key] && !filtering) {
+        fold(key, false);
+        return;
+      }
     }
     lastActive.current = activeCaseId;
-    nav.current
+    railRef.current
       ?.querySelector("[aria-current]")
       ?.scrollIntoView({ block: "nearest" });
   }, [
@@ -1258,7 +1336,7 @@ export function Sidebar({
             anchor.current ??= c.id;
             toggle(visible[i], true);
           }
-          nav.current
+          (railRef.current || nav.current)
             ?.querySelectorAll<HTMLButtonElement>("button.session")
             [i]?.focus();
         }
@@ -1358,6 +1436,7 @@ export function Sidebar({
             selected={checked}
             selecting={selecting}
             section={section}
+            nowMs={nowMs}
           />
         </button>
         <button
@@ -1437,6 +1516,7 @@ export function Sidebar({
 
   return (
     <aside
+      ref={railRef}
       className="rail"
       aria-label="Workspace navigation"
       onKeyDown={(e) => {
@@ -1491,7 +1571,7 @@ export function Sidebar({
               if (e.key === "ArrowDown") {
                 if (e.altKey) return viewsMenu(e);
                 e.preventDefault();
-                nav.current
+                (railRef.current || nav.current)
                   ?.querySelector<HTMLButtonElement>(".session")
                   ?.focus();
               }
@@ -1729,12 +1809,40 @@ export function Sidebar({
             </section>
           );
         })}
-        {!count && (
+        {!sections.size && (filtering || !workingShelfCases.length) && (
           <p className="caption empty">
             {cases.length ? "No matching sessions." : "No sessions yet."}
           </p>
         )}
       </nav>
+      {workingShelfCases.length > 0 && (
+        <section
+          className="rail-working-shelf"
+          aria-label="Working sessions"
+        >
+          <button
+            type="button"
+            className="rail-working-head"
+            aria-expanded={!workingShelfFolded}
+            onClick={() => fold("WorkingShelf")}
+          >
+            <span className="grow truncate">Working</span>
+            <small>{workingShelfCases.length}</small>
+            {workingShelfFolded ? (
+              <ChevronRight size={12.5} />
+            ) : (
+              <ChevronDown size={12.5} />
+            )}
+          </button>
+          {!workingShelfFolded && (
+            <div className="rail-working-list">
+              {workingShelfCases.map((c) =>
+                renderRow(c, workingShelfCases, "Working"),
+              )}
+            </div>
+          )}
+        </section>
+      )}
       {notice && (
         <div className="nav-notice" role={notice.error ? "alert" : "status"}>
           <span className="grow">{notice.text}</span>

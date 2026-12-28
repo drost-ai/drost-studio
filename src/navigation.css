@@ -376,6 +376,33 @@
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
+.rail .nav-working-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  flex: none;
+  color: #26d4da;
+  font-size: 11px;
+  font-weight: 530;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: transform 0.14s ease;
+}
+.rail .nav-working-ring {
+  flex: none;
+  color: #26d4da;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rail .nav-working-ring {
+    animation: nav-working-spin 2.6s linear infinite;
+  }
+}
+@keyframes nav-working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .rail .nav-row + .nav-row {
   margin-top: 4px;
 }
@@ -511,6 +538,9 @@
 .rail .nav-project:is(:hover, :focus-within) small {
   opacity: 0;
 }
+.rail .nav-row:is(:hover, :focus-within) .nav-working-badge {
+  transform: translateX(-22px);
+}
 @media (hover: none) {
   .rail .nav-more {
     opacity: 1;
@@ -520,6 +550,50 @@
   .rail .nav-project .proj-chip small {
     opacity: 0;
   }
+  .rail .nav-row .nav-working-badge {
+    transform: translateX(-22px);
+  }
+}
+.rail .rail-working-shelf {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.068);
+  padding: 4px 8px 6px;
+}
+.rail .rail-working-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: oklch(72% 0.012 260);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.rail .rail-working-head:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.035);
+}
+.rail .rail-working-head small {
+  font-size: 12.5px;
+  color: oklch(64% 0.012 260);
+}
+.rail .rail-working-head svg {
+  color: oklch(60% 0.012 260);
+}
+.rail .rail-working-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: min(32dvh, 236px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 2px;
 }
 .rail .rail-settled-bar {
   display: flex;

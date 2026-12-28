@@ -129,6 +129,23 @@
   background: var(--accent);
   flex: none;
 }
+.ws-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px dashed #26d4da;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-spinner {
+    animation: ws-tab-spin 2.4s linear infinite;
+  }
+}
+@keyframes ws-tab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @media (max-width: 970px) {
   .top .actions {
     gap: 0;

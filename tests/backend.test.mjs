@@ -226,3 +226,153 @@ test("Studio backend: vault encryption, provider probing, portable profile confo
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("CaseService tracks runningStartedAt and chronological interleaved turn segments across multi-round tool execution", async () => {
+  const root = await mkdtemp(join(tmpdir(), "drost-segments-test-"));
+  const workspaceDir = join(root, "ws");
+  await (await import("node:fs/promises")).mkdir(workspaceDir, { recursive: true });
+  await (await import("node:fs/promises")).writeFile(
+    join(workspaceDir, "target.txt"),
+    "privatekind-recon-ok\n",
+    "utf8",
+  );
+
+  let releaseSecondRound;
+  const secondRoundGate = new Promise((r) => {
+    releaseSecondRound = r;
+  });
+  let markSecondRoundActive;
+  const secondRoundActive = new Promise((r) => {
+    markSecondRoundActive = r;
+  });
+
+  const server = createServer(async (req, res) => {
+    const path = (req.url || "").split("?")[0];
+    if (req.method === "GET" && path.endsWith("/models")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ id: "k3.1-pro" }] }));
+      return;
+    }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    const frame = (delta, finish_reason = null) =>
+      `data: ${JSON.stringify({
+        id: "chatcmpl-seg",
+        object: "chat.completion.chunk",
+        model: body.model,
+        choices: [{ index: 0, delta, finish_reason }],
+      })}\n\n`;
+
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      connection: "close",
+    });
+
+    const toolMsgs = (body.messages || []).filter((m) => m.role === "tool");
+    if (toolMsgs.length === 0) {
+      res.write(frame({ role: "assistant", reasoning_content: "Initial plan. " }));
+      res.write(
+        frame({
+          content: "Starting reconnaissance baseline.",
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_read_target",
+              type: "function",
+              function: {
+                name: "Read",
+                arguments: JSON.stringify({ path: join(workspaceDir, "target.txt") }),
+              },
+            },
+          ],
+        }),
+      );
+      res.end(frame({}, "tool_calls") + "data: [DONE]\n\n");
+      return;
+    }
+
+    res.write(frame({ role: "assistant", reasoning_content: "Analyzing tool output. " }));
+    await new Promise((r) => setTimeout(r, 40));
+    markSecondRoundActive();
+    await Promise.race([
+      secondRoundGate,
+      new Promise((r) => setTimeout(r, 5000).unref()),
+    ]);
+    res.write(frame({ content: "Completed full verification." }));
+    res.end(frame({}, "stop") + "data: [DONE]\n\n");
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+  let backend;
+
+  try {
+    backend = createStudioBackend({
+      stateDir: join(root, "state"),
+      isPackaged: false,
+      studioRoot: resolve("."),
+      homeDir: join(root, "empty-home"),
+    });
+    backend.credentials.status(true);
+    await backend.providers.add({
+      profile: "seg-lab",
+      kind: "openai_compatible",
+      api_mode: "chat_completions",
+      base_url: baseUrl,
+      model: "k3.1-pro",
+      api_key: "seg-secret",
+    });
+    const providerId = "studio:seg-lab";
+    const routeVersion = backend.providers.routeVersion(providerId);
+    const created = await backend.cases.createCase({
+      mode: "Coding",
+      workspacePath: workspaceDir,
+      providerId,
+      routeVersion,
+      model: "k3.1-pro",
+    });
+
+    const runPromise = backend.cases.startRun(created.id, {
+      kind: "followup",
+      question: "Run recon sequence.",
+      providerId,
+      routeVersion,
+      model: "k3.1-pro",
+    });
+
+    await secondRoundActive;
+    const midSummary = backend.cases.listCases().find((c) => c.id === created.id);
+    assert.equal(midSummary.running, true);
+    assert.equal(midSummary.status, "Working");
+    assert(typeof midSummary.runningStartedAt === "string" && midSummary.runningStartedAt.length > 10);
+
+    const midCase = backend.cases.getCase(created.id);
+    const midRun = midCase.runs[0];
+    assert.equal(midRun.status, "running");
+    assert(Array.isArray(midRun.segments));
+    assert.deepEqual(
+      midRun.segments.map((s) => s.kind),
+      ["thought", "text", "tool", "thought"],
+    );
+
+    releaseSecondRound();
+    const doneCase = await runPromise;
+    const doneRun = doneCase.runs[0];
+    assert.equal(doneRun.status, "completed");
+    assert.deepEqual(
+      doneRun.segments.map((s) => s.kind),
+      ["thought", "text", "tool", "thought", "text"],
+    );
+    const doneSummary = backend.cases.listCases().find((c) => c.id === created.id);
+    assert.equal(doneSummary.running, false);
+    assert.equal(doneSummary.runningStartedAt, null);
+  } finally {
+    releaseSecondRound();
+    if (backend) await backend.cases.shutdown();
+    server.close();
+    server.closeAllConnections();
+    await rm(root, { recursive: true, force: true });
+  }
+});

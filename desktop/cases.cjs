@@ -23,6 +23,40 @@ const LEGACY_FAKE_PROJECT_IDS = new Set([
 
 const CITATION_REGEX = /\[?(E\d+#(?:file-\d+|\d{1,4}))\]?/g;
 
+function appendTurnSegment(segments, kind, value) {
+  if (!Array.isArray(segments)) return;
+  if (kind === "thought" || kind === "text") {
+    if (typeof value !== "string" || !value) return;
+    const last = segments.at(-1);
+    if (last && last.kind === kind) {
+      last.text += value;
+      return;
+    }
+    if (segments.length >= 400) {
+      const fallback = [...segments].reverse().find((s) => s.kind === kind);
+      if (fallback) {
+        fallback.text += value;
+        return;
+      }
+    }
+    segments.push({
+      id: `seg-${segments.length + 1}`,
+      kind,
+      text: value,
+    });
+    return;
+  }
+  if (kind === "tool" && typeof value === "string" && value) {
+    if (segments.some((s) => s.kind === "tool" && s.toolId === value)) return;
+    if (segments.length >= 400) return;
+    segments.push({
+      id: `seg-tool-${value}`,
+      kind: "tool",
+      toolId: value,
+    });
+  }
+}
+
 function verifyCitations(answerText, snapshot) {
   const validSet = new Set([
     ...(snapshot.rows || []).map((r) => r.ref),
@@ -328,7 +362,10 @@ class CaseService extends Threads {
   }
 
   _summarizeCase(caseDoc) {
-    const activeRun = (caseDoc.runs || []).some((r) => r.status === "running");
+    const runningRun = (caseDoc.runs || []).findLast(
+      (r) => r.status === "running",
+    );
+    const activeRun = Boolean(runningRun);
     return {
       id: caseDoc.id,
       familyId: caseDoc.familyId || caseDoc.id,
@@ -368,6 +405,7 @@ class CaseService extends Threads {
           ? "Settled"
           : "Active",
       running: activeRun,
+      runningStartedAt: runningRun?.startedAt || null,
       pinned: Boolean(caseDoc.pinned),
       currentRevision: caseDoc.currentRevision,
       runCount: (caseDoc.runs || []).length,
@@ -394,6 +432,8 @@ class CaseService extends Threads {
         if (live.thinking) run.thinking = live.thinking;
         if (live.toolCalls.size > 0)
           run.toolCalls = [...live.toolCalls.values()];
+        if (live.segments?.length > 0)
+          run.segments = live.segments.map((s) => ({ ...s }));
         if (live.plan && this._activeRuns.get(run.id)?.caseId === caseId)
           run.plan = live.plan;
       }
@@ -766,6 +806,7 @@ class CaseService extends Threads {
       answer: "",
       thinking: "",
       toolCalls: [],
+      segments: [],
       status: "running",
       stopReason: null,
       error: null,
@@ -960,6 +1001,7 @@ class CaseService extends Threads {
       answer: "",
       thinking: "",
       toolCalls: new Map(),
+      segments: [],
     });
 
     // Determine whether we can reuse an existing open multi-turn ACP session or must isolate!
@@ -1097,7 +1139,10 @@ class CaseService extends Threads {
             }
             this.checkpoint(activeJob);
             if (event.type === "chunk") {
-              if (live) live.answer += event.delta;
+              if (live) {
+                live.answer += event.delta;
+                appendTurnSegment(live.segments, "text", event.delta);
+              }
               this.emit({
                 type: "run_chunk",
                 caseId,
@@ -1105,7 +1150,10 @@ class CaseService extends Threads {
                 delta: event.delta,
               });
             } else if (event.type === "thought") {
-              if (live) live.thinking += event.delta;
+              if (live) {
+                live.thinking += event.delta;
+                appendTurnSegment(live.segments, "thought", event.delta);
+              }
               this.emit({
                 type: "run_thought",
                 caseId,
@@ -1115,6 +1163,7 @@ class CaseService extends Threads {
             } else if (event.type === "tool_call") {
               if (live && event.toolCall?.id) {
                 live.toolCalls.set(event.toolCall.id, event.toolCall);
+                appendTurnSegment(live.segments, "tool", event.toolCall.id);
               }
               this.emit({
                 type: "run_tool_call",
@@ -1270,6 +1319,8 @@ class CaseService extends Threads {
         targetRun.toolCalls =
           reply.toolCalls ||
           (liveSnapshot ? [...liveSnapshot.toolCalls.values()] : []);
+        if (liveSnapshot?.segments?.length)
+          targetRun.segments = liveSnapshot.segments;
         // Only persist the last admitted notification, never prompt metadata.
         if (liveSnapshot?.plan) targetRun.plan = liveSnapshot.plan;
         if (reply.usage) targetRun.usage = reply.usage;
@@ -1348,6 +1399,8 @@ class CaseService extends Threads {
         targetRun.toolCalls = liveSnapshot
           ? [...liveSnapshot.toolCalls.values()]
           : [];
+        if (liveSnapshot?.segments?.length)
+          targetRun.segments = liveSnapshot.segments;
         targetRun.error =
           err instanceof Error
             ? err.message

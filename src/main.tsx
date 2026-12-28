@@ -25,12 +25,14 @@ import {
   type BootstrapPayload,
   type CaseDetail,
   type CaseRun,
+  type LiveRunActivity,
   type Mode,
   type PendingPermissionRequest,
   type PermissionModeId,
   type RedSubject,
   type SourceFile,
   type ToolCallRecord,
+  type TurnSegment,
   type PlanEntry,
 } from "./api";
 import { Modal, IconButton, Logo, Tile } from "./Controls";
@@ -89,6 +91,100 @@ const MAIN_CONTENT_MIN_WIDTH = 40 * 16;
 const FALLBACK_BRAND_WIDTH = mac ? 336 : 256;
 const RAIL_COLLAPSE_THRESHOLD = 140;
 
+type SegmentEvent =
+  | { kind: "thought" | "text"; delta: string }
+  | { kind: "tool"; toolId: string };
+
+function applySegmentEvents(
+  current: TurnSegment[] | undefined,
+  events: SegmentEvent[],
+): TurnSegment[] {
+  const next = (current || []).map((s) => ({ ...s }));
+  for (const ev of events) {
+    if (ev.kind === "thought" || ev.kind === "text") {
+      if (!ev.delta) continue;
+      const last = next.at(-1);
+      if (last && last.kind === ev.kind) {
+        last.text += ev.delta;
+        continue;
+      }
+      if (next.length >= 400) {
+        const fallback = [...next].reverse().find((s) => s.kind === ev.kind);
+        if (fallback && (fallback.kind === "thought" || fallback.kind === "text")) {
+          fallback.text += ev.delta;
+          continue;
+        }
+      }
+      next.push({
+        id: `seg-${next.length + 1}`,
+        kind: ev.kind,
+        text: ev.delta,
+      });
+    } else if (ev.kind === "tool" && ev.toolId) {
+      if (next.some((s) => s.kind === "tool" && s.toolId === ev.toolId)) continue;
+      if (next.length >= 400) continue;
+      next.push({
+        id: `seg-tool-${ev.toolId}`,
+        kind: "tool",
+        toolId: ev.toolId,
+      });
+    }
+  }
+  return next;
+}
+
+function formatLiveElapsed(startedAt: string | null | undefined, nowMs: number): string {
+  const started = startedAt ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(started)) return "1s";
+  const seconds = Math.max(1, Math.floor((nowMs - started) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return rem ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
+function HeaderWorkingBadge({
+  startedAt,
+  onClick,
+}: {
+  startedAt: string;
+  onClick: () => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <button
+      type="button"
+      className="fw-working-pill"
+      title="Jump to active turn"
+      onClick={onClick}
+    >
+      <svg
+        className="fw-working-ring"
+        viewBox="0 0 16 16"
+        width="12"
+        height="12"
+        aria-hidden="true"
+      >
+        <circle
+          cx="8"
+          cy="8"
+          r="5.75"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+          strokeDasharray="3.2 3.1"
+        />
+      </svg>
+      <span>Working {formatLiveElapsed(startedAt, now)}</span>
+    </button>
+  );
+}
+
 function App() {
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [bootError, setBootError] = useState("");
@@ -103,6 +199,12 @@ function App() {
   const [liveTools, setLiveTools] = useState<Record<string, ToolCallRecord[]>>(
     {},
   );
+  const [liveSegments, setLiveSegments] = useState<
+    Record<string, TurnSegment[]>
+  >({});
+  const [liveActivity, setLiveActivity] = useState<
+    Record<string, LiveRunActivity>
+  >({});
   const [livePlans, setLivePlans] = useState<
     Record<string, Record<string, PlanEntry[]>>
   >({});
@@ -170,6 +272,7 @@ function App() {
   const openSeq = useRef(0),
     dataSeq = useRef(0),
     bootSeq = useRef(0);
+  const liveStreamSeenRef = useRef<Set<string>>(new Set());
   const visible = useRef<string | null>(null);
   visible.current = viewMode === "case" ? activeCase?.id || null : null;
   useEffect(() => {
@@ -431,8 +534,20 @@ function App() {
   };
 
   const seedLiveBuffers = useCallback((d: CaseDetail) => {
-    const running = d.runs.filter((r) => r.status === "running");
+    const running = d.runs.filter(
+      (r) => r.status === "running" && !liveStreamSeenRef.current.has(r.id),
+    );
     if (!running.length) return;
+    for (const r of running) {
+      if (
+        r.answer ||
+        r.thinking ||
+        r.toolCalls?.length ||
+        r.segments?.length
+      ) {
+        liveStreamSeenRef.current.add(r.id);
+      }
+    }
     setLiveChunks((prev) => {
       let next: Record<string, string> | null = null;
       for (const r of running) {
@@ -465,6 +580,19 @@ function App() {
         ) {
           next ??= { ...prev };
           next[r.id] = r.toolCalls;
+        }
+      }
+      return next || prev;
+    });
+    setLiveSegments((prev) => {
+      let next: Record<string, TurnSegment[]> | null = null;
+      for (const r of running) {
+        if (
+          r.segments?.length &&
+          (!prev[r.id] || prev[r.id].length < r.segments.length)
+        ) {
+          next ??= { ...prev };
+          next[r.id] = r.segments;
         }
       }
       return next || prev;
@@ -541,6 +669,8 @@ function App() {
     const pendingChunks: Record<string, string> = {};
     const pendingThoughts: Record<string, string> = {};
     const pendingTools: Record<string, Map<string, ToolCallRecord>> = {};
+    const pendingSegEvents: Record<string, SegmentEvent[]> = {};
+    const pendingActivity: Record<string, LiveRunActivity> = {};
     let frameId = 0;
 
     const flushStream = () => {
@@ -593,6 +723,27 @@ function App() {
           return next;
         });
       }
+      const segRunIds = Object.keys(pendingSegEvents);
+      if (segRunIds.length) {
+        const snap: Record<string, SegmentEvent[]> = {};
+        for (const k of segRunIds) {
+          snap[k] = pendingSegEvents[k];
+          delete pendingSegEvents[k];
+        }
+        setLiveSegments((prev) => {
+          const next = { ...prev };
+          for (const [runId, events] of Object.entries(snap)) {
+            next[runId] = applySegmentEvents(next[runId], events);
+          }
+          return next;
+        });
+      }
+      const actRunIds = Object.keys(pendingActivity);
+      if (actRunIds.length) {
+        const snap = { ...pendingActivity };
+        for (const k of actRunIds) delete pendingActivity[k];
+        setLiveActivity((prev) => ({ ...prev, ...snap }));
+      }
     };
 
     const scheduleFlush = () => {
@@ -640,12 +791,24 @@ function App() {
           void studio.markRead(event.caseId).catch(fail);
       }
       if (event.type === "run_chunk") {
+        liveStreamSeenRef.current.add(event.runId);
         pendingChunks[event.runId] =
           (pendingChunks[event.runId] || "") + event.delta;
+        (pendingSegEvents[event.runId] ??= []).push({
+          kind: "text",
+          delta: event.delta,
+        });
+        pendingActivity[event.runId] = { kind: "streaming", at: Date.now() };
         scheduleFlush();
       } else if (event.type === "run_thought") {
+        liveStreamSeenRef.current.add(event.runId);
         pendingThoughts[event.runId] =
           (pendingThoughts[event.runId] || "") + event.delta;
+        (pendingSegEvents[event.runId] ??= []).push({
+          kind: "thought",
+          delta: event.delta,
+        });
+        pendingActivity[event.runId] = { kind: "thinking", at: Date.now() };
         scheduleFlush();
       } else if (event.type === "run_plan") {
         setLivePlans((prev) => ({
@@ -653,12 +816,26 @@ function App() {
           [event.caseId]: { ...prev[event.caseId], [event.runId]: event.plan },
         }));
       } else if (event.type === "run_tool_call") {
+        liveStreamSeenRef.current.add(event.runId);
         let map = pendingTools[event.runId];
         if (!map) {
           map = new Map();
           pendingTools[event.runId] = map;
         }
         map.set(event.toolCall.id, event.toolCall);
+        if (event.toolCall?.id) {
+          (pendingSegEvents[event.runId] ??= []).push({
+            kind: "tool",
+            toolId: event.toolCall.id,
+          });
+        }
+        const toolBusy =
+          event.toolCall.status === "pending" ||
+          event.toolCall.status === "in_progress";
+        pendingActivity[event.runId] = {
+          kind: toolBusy ? "tool" : "thinking",
+          at: Date.now(),
+        };
         scheduleFlush();
       } else if (event.type === "permission_request") {
         flushStream();
@@ -688,6 +865,9 @@ function App() {
           delete pendingChunks[event.runId];
           delete pendingThoughts[event.runId];
           delete pendingTools[event.runId];
+          delete pendingSegEvents[event.runId];
+          delete pendingActivity[event.runId];
+          liveStreamSeenRef.current.delete(event.runId);
         }
         flushStream();
 
@@ -749,6 +929,18 @@ function App() {
             return next;
           });
           setLiveTools((prev) => {
+            if (!(event.runId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[event.runId];
+            return copy;
+          });
+          setLiveSegments((prev) => {
+            if (!(event.runId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[event.runId];
+            return copy;
+          });
+          setLiveActivity((prev) => {
             if (!(event.runId in prev)) return prev;
             const copy = { ...prev };
             delete copy[event.runId];
@@ -1342,17 +1534,36 @@ function App() {
             </button>
 
             {activeCase && viewMode === "case" && (
-              <button
-                className={`fw-mode fw-mode-${activeCase.mode.toLowerCase()}`}
-                title="Session details"
-                onClick={() => openDock("session")}
-              >
-                <DrostModeMark mode={activeCase.mode} size={11} />
-                {activeCase.mode} ·{" "}
-                {activeCase.mode === "Coding"
-                  ? "Workspace"
-                  : `E${activeCase.currentRevision}`}
-              </button>
+              <>
+                <button
+                  className={`fw-mode fw-mode-${activeCase.mode.toLowerCase()}`}
+                  title="Session details"
+                  onClick={() => openDock("session")}
+                >
+                  <DrostModeMark mode={activeCase.mode} size={11} />
+                  {activeCase.mode} ·{" "}
+                  {activeCase.mode === "Coding"
+                    ? "Workspace"
+                    : `E${activeCase.currentRevision}`}
+                </button>
+                {(() => {
+                  const runningTurn = activeCase.runs.findLast(
+                    (r) => r.status === "running",
+                  );
+                  return runningTurn ? (
+                    <HeaderWorkingBadge
+                      startedAt={runningTurn.startedAt}
+                      onClick={() =>
+                        setJump({
+                          caseId: activeCase.id,
+                          runId: runningTurn.id,
+                          seq: openSeq.current,
+                        })
+                      }
+                    />
+                  ) : null;
+                })()}
+              </>
             )}
             <div className="grow" />
             <div className="actions">
@@ -1446,9 +1657,11 @@ function App() {
                     }
                     key={id}
                   >
-                    {(row.running || row.needsApproval || row.unread) && (
+                    {row.running ? (
+                      <i className="ws-spinner" aria-label="Working" />
+                    ) : (row.needsApproval || row.unread) ? (
                       <i className="ws-flag" />
-                    )}
+                    ) : null}
                     <button
                       title={row.title}
                       aria-current={id === activeCase?.id ? "page" : undefined}
@@ -1550,6 +1763,8 @@ function App() {
                     liveChunks={liveChunks}
                     liveThoughts={liveThoughts}
                     liveTools={liveTools}
+                    liveSegments={liveSegments}
+                    liveActivity={liveActivity}
                     pendingPermissions={
                       pendingPermissions[activeCase.id] ||
                       activeCase.pendingPermissions ||
