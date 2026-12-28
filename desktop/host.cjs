@@ -176,7 +176,7 @@ function createStudioBackend({
     const runtimeList = profiles.listRuntimes();
 
     return {
-      version: "0.7.0",
+      version: "0.1.0",
       ui: { ...ui, lastActiveCaseId: activeId },
       runtime: getRuntime(),
       machines: machines.listMachines(),

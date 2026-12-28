@@ -569,7 +569,7 @@ export class AcpSessionRunner {
         this.#client.initialize({
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {},
-          clientInfo: { name: "drost-studio", version: "0.7.0" },
+          clientInfo: { name: "drost-studio", version: "0.1.0" },
         }),
         8000,
         signal,

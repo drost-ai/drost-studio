@@ -53,9 +53,9 @@ function stripPositionAndClean(value: string): string {
 }
 
 /**
- * Matches T3's `isMarkdownFileLinkLabel`: true when a Markdown link's visible label
- * names the destination file (so it renders as an icon file chip like `M↓ architecture.md`),
- * false when the label is prose (like `[primer](./primer.md)`, which renders as an inline cyan text link).
+ * True when a Markdown link's visible label names the destination file
+ * (so it renders as an icon file chip like `M↓ architecture.md`), false when the label
+ * is prose (like `[primer](./primer.md)`, which renders as an inline cyan text link).
  */
 export function isFileChipLabel(label: string, href: string): boolean {
   const cleanLabel = stripPositionAndClean(label);
@@ -70,8 +70,7 @@ export function isFileChipLabel(label: string, href: string): boolean {
 }
 
 /**
- * Matches T3's `inlineCodeFilePathCandidate` visual rule:
- * inline backtick code renders as a blue icon chip when it has a path separator (`/`, `./`, `~/`)
+ * Inline backtick code renders as a blue icon chip when it has a path separator (`/`, `./`, `~/`)
  * or a `:line` / `#L12` position suffix (`src/Controls.tsx:42`, `docs/architecture.md`).
  * Bare filenames without `/` or `:line` (`package.json`, `cordis.patch.yml`) stay styled as
  * neutral inline code pills while remaining clickable when a workspace is active.

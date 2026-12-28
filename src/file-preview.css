@@ -1,4 +1,4 @@
-/* T3-parity File Preview Modal & Docked Right File Panel */
+/* File Preview Modal & Docked Right File Panel */
 
 dialog.fp-dialog {
   width: min(1024px, calc(100vw - 48px));
@@ -412,7 +412,7 @@ dialog.fp-dialog::backdrop {
   padding: 20px 24px 40px;
 }
 
-/* Rich document-scale headings inside rendered Markdown file preview (T3 parity) */
+/* Rich document-scale headings inside rendered Markdown file preview */
 .fp-md-doc .answer.drost-md h1 {
   font-size: 1.42rem;
   font-weight: 620;

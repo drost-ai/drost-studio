@@ -1,4 +1,4 @@
-# Drost Studio 0.7.0
+# Drost Studio 0.1.0
 
 Universal workspace for **Red**, **Blue**, and **Coding** cybersecurity agents — powered by **Agent Core Rust (`agent-core-acp`)** over **ACP v1** across your local machine and remote **OpenSSH** VMs.
 
@@ -9,18 +9,18 @@ Trace an agent’s answer back to the exact evidence record it cited. Ask an ind
 ## Open the packaged macOS build
 
 ```sh
-open "$HOME/drost/studio-fresh/release/Drost Studio 0.7.0.app"
+open "$HOME/drost/studio-fresh/release/Drost Studio 0.1.0.app"
 ```
 
 Or mount the standalone installer image:
 
 ```sh
-open "$HOME/drost/studio-fresh/release/Drost-Studio-0.7.0-arm64.dmg"
+open "$HOME/drost/studio-fresh/release/Drost-Studio-0.1.0-arm64.dmg"
 ```
 
-This Apple Silicon build owns an isolated `Drost Studio 0.7` profile (`~/Library/Application Support/Drost Studio 0.7`, Chromium partition `persist:studio-07`) so it runs cleanly alongside earlier installations without mutating their databases. No external Node or Rust installation is needed to run the packaged app.
+This Apple Silicon build owns an isolated `Drost Studio 0.1` profile (`~/Library/Application Support/Drost Studio 0.1`, Chromium partition `persist:studio-01`) so it runs cleanly alongside earlier installations without mutating their databases. No external Node or Rust installation is needed to run the packaged app.
 
-## What’s in Drost Studio 0.7.0
+## What’s in Drost Studio 0.1.0
 
 - **100% First-Party Drost Architecture:** Built natively on `node:sqlite`, React 19, Electron, and the packaged **Agent Core Rust** kernel over **ACP v1** (`@agentclientprotocol/sdk`).
 - **Local & Remote OpenSSH Execution Across All Disciplines (`Red`, `Blue`, `Coding`):**
@@ -56,7 +56,7 @@ Requires **Node ≥ 24.9.0** (`node:sqlite`). Multi-arch `agent-core-acp` binari
 
 ```sh
 npm run build                  # check staged runtime, tsc --noEmit, and vite build
-node --test tests/*.test.mjs   # 64 unit + real loopback sshd integration tests
+node --test tests/*.test.mjs   # 72 unit + real loopback sshd integration tests
 node tests/studio.e2e.mjs      # full Red/Blue/Coding Electron E2E journey
 node tests/workspace.e2e.mjs   # multi-session, search, backup/restore & crash recovery E2E
 node tests/activity.e2e.mjs    # live ACP plans & activity dock E2E

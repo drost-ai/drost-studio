@@ -37,7 +37,7 @@ async function launch() {
     app.isPackaged,
   ]);
   assert.deepEqual(info, [
-    "Drost Studio 0.7",
+    "Drost Studio",
     userData,
     userData,
     home,

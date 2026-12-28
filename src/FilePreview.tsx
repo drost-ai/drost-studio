@@ -862,7 +862,7 @@ export function FilePreviewSurface({
     onResolvedChange?.(resolved, Boolean(showingRenderedMarkdown));
   }, [resolved, showingRenderedMarkdown, onResolvedChange]);
 
-  // Keep rightmost current file crumb scrolled into view just like T3's FilePreviewPanel
+  // Keep rightmost current file crumb scrolled into view
   useLayoutEffect(() => {
     const el = breadcrumbScrollRef.current;
     if (!el) return;

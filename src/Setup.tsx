@@ -605,7 +605,7 @@ export function Setup({
     <div className="setup hero-setup">
       <h1 className="sr-only">New session</h1>
 
-      {/* Centered 3-pill discipline switcher matching T3-style Drost Studio */}
+      {/* Centered 3-pill discipline switcher */}
       <div
         className="hero-discipline-tabs"
         role="group"

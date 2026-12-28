@@ -322,7 +322,7 @@ test(
 
     // 1. Verify multi-arch targets and ~/.ssh/config host discovery in bootstrap
     const boot = await backend.bootstrap();
-    assert.equal(boot.version, "0.7.0");
+    assert.equal(boot.version, "0.1.0");
     assert.deepEqual(
       boot.runtime.targets.map((x) => [x.arch, x.available]),
       [

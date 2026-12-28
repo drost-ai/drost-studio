@@ -420,7 +420,7 @@ try {
     process.platform === "darwin"
       ? minAttr >= 325 && minAttr <= 355
       : minAttr >= 208 && minAttr <= 280,
-    `Expected brand-probed sidebar min width in T3 range, got ${minAttr}px`,
+    `Expected brand-probed sidebar min width in desktop range, got ${minAttr}px`,
   );
   await fits(".rail,.rail .mast,.rail .find,.rail-modes");
   await size(800, 620);
@@ -499,7 +499,7 @@ try {
   await p.locator(".composer .perm-popover").waitFor();
   await p.getByRole("option", { name: /Supervised/ }).click();
 
-  // Verify composer minimum height matches T3's roomy 2-line prompt card
+  // Verify composer minimum height matches roomy 2-line prompt card
   const composerMetrics = await p.locator(".drost-compose .composer").evaluate((el) => {
     const ta = el.querySelector("textarea");
     return {
@@ -509,7 +509,7 @@ try {
   });
   assert(
     composerMetrics.cardHeight >= 110 && composerMetrics.taHeight >= 74,
-    `Expected roomy T3-style composer card >=110px / textarea >=74px, got ${JSON.stringify(composerMetrics)}`,
+    `Expected roomy composer card >=110px / textarea >=74px, got ${JSON.stringify(composerMetrics)}`,
   );
 
   // Send explicit user prompt -> Read runs freely -> Bash prompts via ACP session/request_permission -> Approve -> >256 thinking chunks + full final synthesis response!
@@ -525,7 +525,7 @@ try {
   await dock.getByText(/awaiting approval/).waitFor();
   await permCard.getByRole("button", { name: "Allow once" }).click();
 
-  // Verify T3-parity live working indicators mid-run (after interim prose + completed tool calls + subsequent reasoning!)
+  // Verify live working indicators mid-run (after interim prose + completed tool calls + subsequent reasoning!)
   await round3Thinking;
   const liveTurn = p.locator('[data-testid="live-turn-work"]');
   await liveTurn.waitFor();
@@ -618,7 +618,7 @@ try {
     "approved-by-user",
   );
 
-  // Verify CommonMark/GFM structural parity: single loose <ol>, nested <ul>, bold-wrapping-code, inert file chips, GFM [!IMPORTANT] alert, borderless table + Copy table, and Pierre-Dark syntax highlighting
+  // Verify CommonMark/GFM structural parity: single loose <ol>, nested <ul>, bold-wrapping-code, inert file chips, GFM [!IMPORTANT] alert, borderless table + Copy table, and syntax highlighting
   const mdCheck = await p.locator(".draft .answer.drost-md").first().evaluate((el) => ({
     olCount: el.querySelectorAll(":scope > ol").length,
     nestedUlCount: el.querySelectorAll("ol > li > ul").length,
@@ -677,7 +677,7 @@ try {
     scale: "css",
   });
 
-  // Click bare-basename file chip `architecture.md` -> resolves to `docs/architecture.md` in T3-style File Preview Modal!
+  // Click bare-basename file chip `architecture.md` -> resolves to `docs/architecture.md` in File Preview Modal!
   await p
     .locator('.draft .md-file-chip[data-file-kind="md"]')
     .filter({ hasText: "architecture.md" })
@@ -742,7 +742,7 @@ try {
   await fpDock.getByRole("button", { name: "Close file panel" }).click();
   await fpDock.waitFor({ state: "hidden" });
 
-  // Structured tool rows, reasoning, and interim pre-tool commentary auto-collapse into T3-style "Worked for Xs" summary
+  // Structured tool rows, reasoning, and interim pre-tool commentary auto-collapse into "Worked for Xs" summary
   const workFoldBtn = p.locator(".work-fold-toggle").first();
   await workFoldBtn.waitFor();
   assert.equal(await workFoldBtn.getAttribute("aria-expanded"), "false");

@@ -67,7 +67,7 @@
   margin-bottom: 4px;
 }
 
-/* T3-style 'Worked for 33s >' collapsible work summary */
+/* Collapsible 'Worked for Xs >' work summary */
 .drost-chat .work-fold {
   margin: 4px 0 8px;
 }
@@ -123,7 +123,7 @@
   flex: none;
 }
 
-/* T3-parity active running turn stream: Working for Xs header + chronological steps + shimmering tail */
+/* Active running turn stream: Working for Xs header + chronological steps + shimmering tail */
 .drost-chat .live-turn-work {
   margin: 8px 0 4px;
 }
@@ -252,7 +252,7 @@
   }
 }
 
-/* Left-gutter vertical prompt navigation scrubber (T3 fisheye minimap ticks) */
+/* Left-gutter vertical prompt navigation scrubber (fisheye minimap ticks) */
 .turn-scrubber {
   position: fixed;
   left: calc(var(--rail, 336px) + 24px);
@@ -470,7 +470,7 @@
   gap: 4px;
 }
 /* Float prompt hover actions without reserving dead vertical space below user bubbles;
-   on Coding threads, assistant turn actions also reveal smoothly on hover/focus like T3. */
+   on Coding threads, assistant turn actions also reveal smoothly on hover/focus. */
 @media (hover: hover) and (pointer: fine) {
   .drost-chat .dc-prompt:not(:hover, :focus-within) > .dc-actions {
     opacity: 0;
@@ -693,7 +693,7 @@
   flex: none;
 }
 
-/* Markdown and inert file/code previews (exact T3-style desktop IDE proportions). */
+/* Markdown and inert file/code previews (desktop IDE proportions). */
 .answer.drost-md {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1036,7 +1036,7 @@
   padding: 8px 14px 13px;
 }
 
-/* Official Pierre-Dark syntax palette (verbatim from T3 / @pierre/diffs) */
+/* Drost Dark syntax palette */
 .answer.drost-md .drost-syntax .tok-cm {
   color: #737373;
 }
@@ -1119,7 +1119,7 @@
   padding: 5px 7px;
   flex: none;
 }
-/* Diagnostics-style borderless tables + bottom-right Copy table action (exact T3 parity) */
+/* Diagnostics-style borderless tables + bottom-right Copy table action */
 .answer.drost-md .md-table-container {
   display: flex;
   flex-direction: column;

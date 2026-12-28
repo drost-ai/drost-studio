@@ -166,7 +166,7 @@
   background: var(--nav-hover);
 }
 
-/* 4-column discipline filter pills matching T3-style Drost Studio */
+/* 4-column discipline filter pills */
 .rail .rail-modes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

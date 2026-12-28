@@ -262,7 +262,7 @@ export function LanguageBadgeIcon({
   const color = ICON_COLORS_DARK[token] || ICON_COLORS_DARK.file;
 
   if (token === "bash") {
-    // Exact Pierre/T3 green $_ terminal badge
+    // Green $_ terminal badge
     return (
       <svg
         viewBox="0 0 16 16"
@@ -284,7 +284,7 @@ export function LanguageBadgeIcon({
   }
 
   if (token === "sql") {
-    // Exact Pierre/T3 pink/magenta database cylinder icon
+    // Pink/magenta database cylinder icon
     return (
       <svg
         viewBox="0 0 16 16"
@@ -309,7 +309,7 @@ export function LanguageBadgeIcon({
   }
 
   if (token === "json") {
-    // Exact Pierre/T3 orange {} curly-braces icon
+    // Orange {} curly-braces icon
     return (
       <svg
         viewBox="0 0 16 16"
@@ -330,7 +330,7 @@ export function LanguageBadgeIcon({
   }
 
   if (token === "html" || token === "css") {
-    // Exact Pierre/T3 orange/purple # badge icon
+    // Orange/purple # badge icon
     return (
       <svg
         viewBox="0 0 16 16"
@@ -549,7 +549,7 @@ export function LanguageBadgeIcon({
 }
 
 // ============================================================================
-// Multi-language deterministic tokenizer (Pierre Dark syntax token classes)
+// Multi-language deterministic tokenizer (Drost Dark syntax token classes)
 // ============================================================================
 
 type SpanClass =
@@ -762,7 +762,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       continue;
     }
 
-    // Single-quoted raw string (`'...'`) -> Pierre Dark #5ecc71 emerald green
+    // Single-quoted raw string (`'...'`) -> #5ecc71 emerald green
     if (ch === "'") {
       let j = i + 1;
       while (j < src.length && src[j] !== "'") j++;
@@ -773,7 +773,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       continue;
     }
 
-    // Double-quoted shell string (`"..."`) -> Pierre Dark #ffa359 warm orange (matching tree-sitter-bash in T3)
+    // Double-quoted shell string (`"..."`) -> #ffa359 warm orange
     if (ch === '"') {
       i = tokenizeBashDoubleQuoted(src, i, out);
       atCommandStart = false;
@@ -834,7 +834,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       }
     }
 
-    // Shell operators (`|`, `||`, `&&`, `;`) -> Pierre Dark #08c0ef cyan (`;` as punct)
+    // Shell operators (`|`, `||`, `&&`, `;`) -> #08c0ef cyan (`;` as punct)
     if (ch === "|" || ch === ";" || ch === "&") {
       const two = src.slice(i, i + 2);
       if (two === "||" || two === "&&" || two === "|&") {
@@ -869,7 +869,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       continue;
     }
 
-    // Flags `-H`, `-sS`, `--data-binary`, `--form-string` -> Pierre Dark #ff855e / #ff678d
+    // Flags `-H`, `-sS`, `--data-binary`, `--form-string` -> #ff855e / #ff678d
     if (
       ch === "-" &&
       (i === 0 || /[\s(]/.test(src[i - 1])) &&
@@ -896,14 +896,14 @@ function tokenizeBash(src: string): TokenPiece[] {
         pushPiece(out, "tok-kw", w);
         atCommandStart = w === "then" || w === "do" || w === "else" || w === "elif";
       } else if (atCommandStart || BASH_BUILTINS.has(w)) {
-        // Commands (`curl`, `printf`, `jq`) -> Pierre Dark #9d6afb violet!
+        // Commands (`curl`, `printf`, `jq`) -> #9d6afb violet!
         pushPiece(out, "tok-fn", w);
         atCommandStart = false;
       } else if (/^\d+$/.test(w)) {
         pushPiece(out, "tok-num", w);
         atCommandStart = false;
       } else {
-        // Unquoted shell arguments (`studio.cookies`, `POST`, `https://...`) -> Pierre Dark #ffa359 orange!
+        // Unquoted shell arguments (`studio.cookies`, `POST`, `https://...`) -> #ffa359 orange!
         pushPiece(out, "tok-var", w);
         atCommandStart = false;
       }
@@ -1118,7 +1118,7 @@ function tokenizeJson(src: string): TokenPiece[] {
       let k = j;
       while (k < src.length && (src[k] === " " || src[k] === "\t")) k++;
       const isKey = src[k] === ":";
-      // Pierre Dark: JSON keys are #ff855e (`tok-tag`), string values are #5ecc71 (`tok-str`)
+      // JSON keys are #ff855e (`tok-tag`), string values are #5ecc71 (`tok-str`)
       pushPiece(out, isKey ? "tok-tag" : "tok-str", src.slice(i, j));
       i = j;
       continue;

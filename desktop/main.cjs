@@ -5,10 +5,10 @@ const { setup } = require("./host.cjs");
 const entry = path.join(__dirname, "..", "dist", "index.html");
 // This release owns a separate Chromium profile, database, and instance lock.
 // Never discover or upgrade an older installation's live store in place.
-app.setName("Drost Studio 0.7");
+app.setName("Drost Studio");
 const profile =
   app.commandLine.getSwitchValue("user-data-dir") ||
-  path.join(app.getPath("appData"), "Drost Studio 0.7");
+  path.join(app.getPath("appData"), "Drost Studio 0.1");
 if (!path.isAbsolute(profile))
   throw Error("Studio needs an absolute profile directory.");
 require("node:fs").mkdirSync(profile, { recursive: true, mode: 0o700 });
@@ -36,7 +36,7 @@ function display() {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
-      partition: "persist:studio-07",
+      partition: "persist:studio-01",
     },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -71,7 +71,7 @@ else
       }
     });
     nativeTheme.themeSource = "system";
-    const isolated = session.fromPartition("persist:studio-07");
+    const isolated = session.fromPartition("persist:studio-01");
     isolated.setPermissionRequestHandler((_wc, _permission, reply) =>
       reply(false),
     );
