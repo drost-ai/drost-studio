@@ -1,8 +1,10 @@
 import {
+  useContext,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import {
@@ -19,6 +21,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { EvidenceSnapshot } from "./api";
+import {
+  FileLinkContext,
+  hasExplicitFileLinkShape,
+  headingSlug,
+  isFileChipLabel,
+  type FileChipKind,
+  type FileLinkContextValue,
+} from "./FileLinkContext";
 
 export function IconButton({
   icon: Icon,
@@ -304,15 +314,6 @@ type DraftProps = {
   streaming?: boolean;
   onClickRef?: (ref: string) => void;
 };
-type FileChipKind =
-  | "ts"
-  | "js"
-  | "md"
-  | "agent"
-  | "rs"
-  | "css"
-  | "data"
-  | "file";
 
 const FILE_POS_SUFFIX_RE =
   /(?::\d+(?::\d+|-\d+)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)$/i;
@@ -320,26 +321,33 @@ const WEB_HOST_TLD_RE =
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|ai|dev|app|co|edu|gov|mil|cloud|gg|me|xyz)$/i;
 const VERSION_LIKE_RE = /^(?:v?\d+(?:\.\d+)+.*|.*\d\.\d[^/\\]*)$/i;
 const FILE_CHIP_RE =
-  /^(?:(?:\.{1,2}|~)?\/|(?:[\w.@-]+\/)+)?([\w.+-]+\.(?:tsx|ts|jsx|js|mjs|cjs|md|mdx|json|css|scss|html|rs|toml|ya?ml|py|sh|zsh|go|sql|sqlite|txt|conf|lock|c|cc|cpp|h|hpp|swift|kt|java)|Dockerfile|Containerfile|Makefile|Justfile|CMakeLists\.txt)$/i;
+  /^(?:(?:\.{1,2}|~)?\/|(?:[\w.@-]+\/)+)?([\w.+-]+\.(?:tsx|ts|jsx|js|mjs|cjs|md|mdx|markdown|json|css|scss|html|rs|toml|ya?ml|py|sh|zsh|go|sql|sqlite|txt|conf|lock|c|cc|cpp|h|hpp|swift|kt|java)|Dockerfile|Containerfile|Makefile|Justfile|CMakeLists\.txt|LICENSE|README|CHANGELOG)$/i;
 
-function classifyFileChip(raw: string, fromLink = false): FileChipKind | null {
+export function classifyFileChip(
+  raw: string,
+  fromLink = false,
+): FileChipKind | null {
   const trimmed = raw.trim();
   if (
     !trimmed ||
-    trimmed.length > 120 ||
+    trimmed.length > 160 ||
     trimmed.includes(" ") ||
     trimmed.includes("://") ||
     trimmed.startsWith("-") ||
-    trimmed.endsWith("/") ||
     trimmed.toLowerCase().endsWith(".git")
   ) {
     return null;
   }
+  const isFolderLink = fromLink && trimmed.length > 1 && trimmed.endsWith("/");
   const cleanPath = trimmed
     .replace(/^file:\/\//i, "")
+    .replace(/^sandbox:/i, "")
     .replace(/[?#].*$/, (s) => (FILE_POS_SUFFIX_RE.test(s) ? "" : s))
     .replace(FILE_POS_SUFFIX_RE, "");
-  if (!cleanPath || cleanPath.endsWith("/")) return null;
+  if (!cleanPath) return null;
+  if (cleanPath.endsWith("/")) {
+    return isFolderLink ? "file" : null;
+  }
   if (!cleanPath.includes("/")) {
     if (WEB_HOST_TLD_RE.test(cleanPath) || VERSION_LIKE_RE.test(cleanPath)) {
       return null;
@@ -353,7 +361,7 @@ function classifyFileChip(raw: string, fromLink = false): FileChipKind | null {
   if (ext === "ts" || ext === "tsx") return "ts";
   if (ext === "js" || ext === "jsx" || ext === "mjs" || ext === "cjs")
     return "js";
-  if (ext === "md" || ext === "mdx") return "md";
+  if (ext === "md" || ext === "mdx" || ext === "markdown") return "md";
   if (ext === "rs" || ext === "toml") return "rs";
   if (ext === "css" || ext === "scss" || ext === "html") return "css";
   if (
@@ -367,7 +375,7 @@ function classifyFileChip(raw: string, fromLink = false): FileChipKind | null {
   return "file";
 }
 
-function FileChipIcon({ kind }: { kind: FileChipKind }) {
+export function FileChipIcon({ kind }: { kind: FileChipKind }) {
   if (kind === "md") {
     return (
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -433,15 +441,75 @@ function FileChipIcon({ kind }: { kind: FileChipKind }) {
   );
 }
 
-function renderCodeToken(code: string, key: string | number): ReactNode {
+function triggerFileOpen(
+  e: ReactMouseEvent<HTMLElement>,
+  fileCtx: FileLinkContextValue,
+  target: string,
+) {
+  e.preventDefault();
+  e.stopPropagation();
+  fileCtx.openFileLink(target, {
+    baseDir: fileCtx.baseDir,
+    openInEditor: e.metaKey || e.ctrlKey,
+    preferPanel: e.shiftKey,
+  });
+}
+
+function renderCodeToken(
+  code: string,
+  key: string | number,
+  fileCtx: FileLinkContextValue | null,
+): ReactNode {
   const fileKind = classifyFileChip(code, false);
-  return fileKind ? (
+  if (!fileKind) {
+    return <code key={key}>{code}</code>;
+  }
+  const isChip = hasExplicitFileLinkShape(code);
+  if (!isChip) {
+    if (fileCtx?.enabled) {
+      return (
+        <code
+          key={key}
+          role="button"
+          tabIndex={0}
+          className="md-code-file is-clickable"
+          data-file-target={code}
+          title={`Open ${code}`}
+          onClick={(e) => triggerFileOpen(e, fileCtx, code)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileCtx.openFileLink(code, { baseDir: fileCtx.baseDir });
+            }
+          }}
+        >
+          {code}
+        </code>
+      );
+    }
+    return <code key={key}>{code}</code>;
+  }
+  if (fileCtx?.enabled) {
+    return (
+      <button
+        key={key}
+        type="button"
+        className="md-file-chip is-clickable"
+        data-file-kind={fileKind}
+        data-file-target={code}
+        title={`Open ${code}`}
+        onClick={(e) => triggerFileOpen(e, fileCtx, code)}
+      >
+        <FileChipIcon kind={fileKind} />
+        <span className="md-file-chip-label">{code}</span>
+      </button>
+    );
+  }
+  return (
     <code key={key} className="md-file-chip" data-file-kind={fileKind}>
       <FileChipIcon kind={fileKind} />
       {code}
     </code>
-  ) : (
-    <code key={key}>{code}</code>
   );
 }
 
@@ -518,6 +586,7 @@ function restorePlainSegments(
   segment: string,
   codes: string[],
   keyPrefix: string,
+  fileCtx: FileLinkContextValue | null,
 ): ReactNode[] {
   const out: ReactNode[] = [];
   const re = /\uE000(\d+)\uE001|\\([\\`*{}\[\]()#+\-.!_~|>])/g;
@@ -527,7 +596,9 @@ function restorePlainSegments(
     if (idx > last) out.push(segment.slice(last, idx));
     if (m[1] !== undefined) {
       const codeIdx = Number(m[1]);
-      out.push(renderCodeToken(codes[codeIdx] ?? "", `${keyPrefix}-c${idx}`));
+      out.push(
+        renderCodeToken(codes[codeIdx] ?? "", `${keyPrefix}-c${idx}`, fileCtx),
+      );
     } else if (m[2] !== undefined) {
       out.push(m[2]);
     }
@@ -537,16 +608,18 @@ function restorePlainSegments(
   return out;
 }
 
-// Only emit React text and known elements. Links/images stay inert: no navigation,
-// file URLs, remote requests, HTML, or styles controlled by model output.
+// Only emit React text and known elements. External URLs stay inert: no browser navigation,
+// remote requests, HTML, or styles controlled by model output. Workspace file references open
+// strictly through verified host IPC when clicked by the user.
 function parseInlineMasked(
   masked: string,
   codes: string[],
   onClickRef: DraftProps["onClickRef"],
+  fileCtx: FileLinkContextValue | null,
   depth = 0,
   keyPrefix = "i",
 ): ReactNode {
-  if (depth > 4) return restorePlainSegments(masked, codes, keyPrefix);
+  if (depth > 4) return restorePlainSegments(masked, codes, keyPrefix, fileCtx);
   const nodes: ReactNode[] = [];
   const token =
     /\[(E\d+#(?:file-\d+|\d{1,4}))\]|!?\[([^\[\]\n]{1,256})\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)|\*\*([^\n]+?)\*\*|(?<!\w)__([^\n]+?)__(?!\w)|~~([^~\n]+?)~~|(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)|(?<!\w)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/g;
@@ -570,6 +643,7 @@ function parseInlineMasked(
           masked.slice(end, key),
           codes,
           `${keyPrefix}-t${end}`,
+          fileCtx,
         ),
       );
     }
@@ -597,18 +671,104 @@ function parseInlineMasked(
       if (/^https?:\/\//i.test(linkTarget)) {
         nodes.push(
           <span key={k}>
-            {parseInlineMasked(linkLabel, codes, onClickRef, depth + 1, k)}{" "}
+            {parseInlineMasked(
+              linkLabel,
+              codes,
+              onClickRef,
+              fileCtx,
+              depth + 1,
+              k,
+            )}{" "}
             <bdi className="md-url">({linkTarget})</bdi>
           </span>,
         );
-      } else if (/^[a-z][a-z0-9+.-]*:/i.test(linkTarget) && !/^file:\/\//i.test(linkTarget)) {
+      } else if (linkTarget.startsWith("#") && linkTarget.length > 1) {
+        const slug = linkTarget.slice(1);
+        nodes.push(
+          fileCtx?.onFragmentClick ? (
+            <button
+              key={k}
+              type="button"
+              className="md-doc-link"
+              onClick={() => fileCtx.onFragmentClick?.(slug)}
+            >
+              {parseInlineMasked(
+                linkLabel,
+                codes,
+                onClickRef,
+                fileCtx,
+                depth + 1,
+                k,
+              )}
+            </button>
+          ) : (
+            <span key={k} className="md-doc-link">
+              {parseInlineMasked(
+                linkLabel,
+                codes,
+                onClickRef,
+                fileCtx,
+                depth + 1,
+                k,
+              )}
+            </span>
+          ),
+        );
+      } else if (
+        /^[a-z][a-z0-9+.-]*:/i.test(linkTarget) &&
+        !/^(?:file|sandbox):/i.test(linkTarget)
+      ) {
         // Keep unknown/unsafe URI schemes strictly inert text
-        nodes.push(...restorePlainSegments(raw, codes, k));
+        nodes.push(...restorePlainSegments(raw, codes, k, fileCtx));
       } else {
         const fileKind =
           classifyFileChip(linkTarget, true) ||
           classifyFileChip(cleanLabel, true);
-        if (fileKind) {
+        const renderAsChip =
+          fileKind !== null && isFileChipLabel(cleanLabel, linkTarget);
+        if (renderAsChip && fileKind) {
+          nodes.push(
+            fileCtx?.enabled ? (
+              <button
+                key={k}
+                type="button"
+                className="md-file-chip is-clickable"
+                data-file-kind={fileKind}
+                data-file-target={linkTarget}
+                title={`Open ${linkTarget}`}
+                onClick={(e) => triggerFileOpen(e, fileCtx, linkTarget)}
+              >
+                <FileChipIcon kind={fileKind} />
+                <span className="md-file-chip-label">{cleanLabel}</span>
+              </button>
+            ) : (
+              <span key={k} className="md-file-chip" data-file-kind={fileKind}>
+                <FileChipIcon kind={fileKind} />
+                {cleanLabel}
+              </span>
+            ),
+          );
+        } else if (fileCtx?.enabled) {
+          nodes.push(
+            <button
+              key={k}
+              type="button"
+              className="md-doc-link is-clickable"
+              data-file-target={linkTarget}
+              title={`Open ${linkTarget}`}
+              onClick={(e) => triggerFileOpen(e, fileCtx, linkTarget)}
+            >
+              {parseInlineMasked(
+                linkLabel,
+                codes,
+                onClickRef,
+                fileCtx,
+                depth + 1,
+                k,
+              )}
+            </button>,
+          );
+        } else if (fileKind) {
           nodes.push(
             <span key={k} className="md-file-chip" data-file-kind={fileKind}>
               <FileChipIcon kind={fileKind} />
@@ -624,7 +784,7 @@ function parseInlineMasked(
       const inner = bold || strong || strike || em || italics || "";
       nodes.push(
         <Tag key={k}>
-          {parseInlineMasked(inner, codes, onClickRef, depth + 1, k)}
+          {parseInlineMasked(inner, codes, onClickRef, fileCtx, depth + 1, k)}
         </Tag>,
       );
     }
@@ -636,6 +796,7 @@ function parseInlineMasked(
         masked.slice(end),
         codes,
         `${keyPrefix}-e${end}`,
+        fileCtx,
       ),
     );
   }
@@ -645,6 +806,7 @@ function parseInlineMasked(
 function inline(
   text: string,
   onClickRef: DraftProps["onClickRef"],
+  fileCtx: FileLinkContextValue | null,
   streaming = false,
 ): ReactNode {
   if (!text) return text;
@@ -659,7 +821,7 @@ function inline(
     }
   }
   const { masked, codes } = tokenizeCodeSpans(normalized, streaming);
-  return parseInlineMasked(masked, codes, onClickRef, 0, "m");
+  return parseInlineMasked(masked, codes, onClickRef, fileCtx, 0, "m");
 }
 
 function langChipKind(lang: string): FileChipKind | null {
@@ -839,12 +1001,13 @@ function startsStandaloneBlock(lines: string[], i: number): boolean {
 function parseBlocks(
   lines: string[],
   onClickRef: DraftProps["onClickRef"],
+  fileCtx: FileLinkContextValue | null,
   streaming: boolean,
   depth = 0,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   const format = (str: string, isTail: boolean) =>
-    inline(str, onClickRef, streaming && isTail);
+    inline(str, onClickRef, fileCtx, streaming && isTail);
 
   for (let i = 0; i < lines.length; ) {
     const key = i;
@@ -892,8 +1055,11 @@ function parseBlocks(
         | "h4"
         | "h5"
         | "h6";
+      const slug = headingSlug(title[2]);
       nodes.push(
-        <Tag key={key}>{format(title[2], i >= lines.length)}</Tag>,
+        <Tag key={key} data-heading-slug={slug || undefined}>
+          {format(title[2], i >= lines.length)}
+        </Tag>,
       );
     } else if (ruleRe.test(line)) {
       i++;
@@ -927,6 +1093,7 @@ function parseBlocks(
               ? parseBlocks(
                   bodyLines,
                   onClickRef,
+                  fileCtx,
                   streaming && i >= lines.length,
                   depth + 1,
                 )
@@ -939,6 +1106,7 @@ function parseBlocks(
             {parseBlocks(
               quoteLines,
               onClickRef,
+              fileCtx,
               streaming && i >= lines.length,
               depth + 1,
             )}
@@ -1100,6 +1268,7 @@ function parseBlocks(
                   ? parseBlocks(
                       effectiveLines,
                       onClickRef,
+                      fileCtx,
                       streaming && isLastItem,
                       depth + 1,
                     )
@@ -1183,10 +1352,11 @@ export function FormattedDraft({
   streaming = false,
   onClickRef,
 }: DraftProps) {
+  const fileCtx = useContext(FileLinkContext);
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   return (
     <div className="answer drost-md">
-      {parseBlocks(lines, onClickRef, streaming, 0)}
+      {parseBlocks(lines, onClickRef, fileCtx, streaming, 0)}
     </div>
   );
 }

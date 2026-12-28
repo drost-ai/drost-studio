@@ -48,6 +48,15 @@ import { ProjectSettings } from "./ProjectSettings";
 import { Palette } from "./Palette";
 import { FolderBrowserModal } from "./FolderBrowserModal";
 import { Files, type FileView } from "./Files";
+import {
+  FilePreviewDock,
+  FilePreviewModal,
+  type DockedFileTab,
+  type FileOpenRequest,
+  type LocalEditorOption,
+  type ResolvedFilePayload,
+} from "./FilePreview";
+import type { FileLinkOpenOptions } from "./FileLinkContext";
 import { Review, type ReviewTarget } from "./Review";
 import { FieldDock, dockWidth, type DockPage } from "./FieldDock";
 import type { SourceRequest } from "./provenance";
@@ -205,6 +214,30 @@ function App() {
   const [source, pick] = useState<SourceRequest>({});
   const [reviewTarget, targetReview] = useState<ReviewTarget>();
   const [fileView, targetFile] = useState<FileView>();
+  const [fileModal, setFileModal] = useState<{
+    caseId: string;
+    req: FileOpenRequest;
+  } | null>(null);
+  const [filePanelsByCase, setFilePanelsByCase] = useState<
+    Record<
+      string,
+      {
+        open: boolean;
+        activeTabId: string;
+        explorerOpen: boolean;
+        tabs: DockedFileTab[];
+      }
+    >
+  >({});
+  const [filePanelWidth, setFilePanelWidth] = useState(() =>
+    Math.max(
+      340,
+      Math.min(780, Number(localStorage.getItem("drost.filePanelWidth.v1")) || 500),
+    ),
+  );
+  useEffect(() => {
+    localStorage.setItem("drost.filePanelWidth.v1", String(Math.round(filePanelWidth)));
+  }, [filePanelWidth]);
   const [focusLayout, focus] = useState<{ rail: boolean; details: boolean }>();
   const tabBar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -223,8 +256,22 @@ function App() {
   const shownWidth = overlay
     ? Math.min(available - 20, inspectorWidth)
     : Math.min(available - 496, inspectorWidth);
+  const activeFilePanel =
+    viewMode === "case" && activeCase
+      ? filePanelsByCase[activeCase.id]
+      : undefined;
+  const fileDockOpen = Boolean(
+    activeFilePanel?.open && activeFilePanel.tabs.length > 0,
+  );
+  const fileDockOverlay = available < 900;
+  const shownFilePanelWidth = fileDockOverlay
+    ? Math.min(available - 24, filePanelWidth)
+    : Math.max(
+        340,
+        Math.min(Math.floor(available * 0.62), available - 440, filePanelWidth),
+      );
   const chatInsetEnd = (() => {
-    if (narrow || overlay) return 0;
+    if (narrow || overlay || fileDockOpen) return 0;
     const pad = 48;
     const maxChat = 736;
     const cardOpen =
@@ -242,9 +289,115 @@ function App() {
     );
     return Math.max(0, Math.round(available - normalLeft * 2 - normalW));
   })();
+  const closeFileDock = useCallback((caseId: string) => {
+    setFilePanelsByCase((prev) => {
+      const cur = prev[caseId];
+      if (!cur || !cur.open) return prev;
+      return { ...prev, [caseId]: { ...cur, open: false } };
+    });
+  }, []);
+  const openFileInPanel = useCallback(
+    (caseId: string, req: FileOpenRequest, forceExplorer = false) => {
+      const cleanPath =
+        req.target
+          .trim()
+          .replace(/(?::\d+(?::\d+|-\d+)?|#.*)$/, "")
+          .replace(/\/+$/, "") || ".";
+      const label =
+        cleanPath === "."
+          ? "Workspace"
+          : cleanPath.split("/").filter(Boolean).pop() || req.target;
+      const tabId = `file:${cleanPath}`;
+      setFileModal((cur) => (cur?.caseId === caseId ? null : cur));
+      setFilePanelsByCase((prev) => {
+        const existing = prev[caseId] || {
+          open: true,
+          activeTabId: tabId,
+          explorerOpen: false,
+          tabs: [],
+        };
+        const nextTab: DockedFileTab = {
+          id: tabId,
+          target: req.target,
+          baseDir: req.baseDir,
+          label,
+          requestId: req.requestId,
+          preferRaw: req.preferRaw,
+        };
+        const hasTab = existing.tabs.some((t) => t.id === tabId);
+        const tabs = hasTab
+          ? existing.tabs.map((t) => (t.id === tabId ? nextTab : t))
+          : [...existing.tabs, nextTab];
+        return {
+          ...prev,
+          [caseId]: {
+            open: true,
+            activeTabId: tabId,
+            explorerOpen: forceExplorer ? true : existing.explorerOpen,
+            tabs,
+          },
+        };
+      });
+    },
+    [],
+  );
+  const handleOpenFileLink = useCallback(
+    (caseId: string, target: string, options?: FileLinkOpenOptions) => {
+      const req: FileOpenRequest = {
+        target,
+        baseDir: options?.baseDir,
+        requestId: Date.now(),
+      };
+      const isDirLink = target === "." || (target.length > 1 && target.endsWith("/"));
+      if (options?.openInEditor && !isDirLink) {
+        void (async () => {
+          try {
+            const resolved = (await studio.files(caseId, "resolve", {
+              target,
+              baseDir: options.baseDir || "",
+            })) as ResolvedFilePayload;
+            if (
+              resolved.kind === "file" &&
+              !resolved.isRemote &&
+              !resolved.isArtifact
+            ) {
+              const edRes = (await studio.files(caseId, "editors", {})) as {
+                editors: LocalEditorOption[];
+              };
+              const saved = localStorage.getItem("drost.preferredEditor.v1");
+              const chosen =
+                edRes.editors?.find((e) => e.id === saved) ||
+                edRes.editors?.find((e) => e.kind === "editor") ||
+                edRes.editors?.[0];
+              if (chosen) {
+                await studio.files(caseId, "openExternal", {
+                  path: resolved.relPath,
+                  editor: chosen.id,
+                  line: resolved.line,
+                  column: resolved.column,
+                });
+                return;
+              }
+            }
+            setFileModal({ caseId, req });
+          } catch (err) {
+            fail(err);
+          }
+        })();
+        return;
+      }
+      if (options?.preferPanel || isDirLink) {
+        openFileInPanel(caseId, req, isDirLink);
+        return;
+      }
+      setFileModal({ caseId, req });
+    },
+    [openFileInPanel],
+  );
   const openDock = (next: DockPage) => {
     if (!activeCase || viewMode !== "case") return;
     if (narrow) setRail(false);
+    closeFileDock(activeCase.id);
     page(next);
     setDetails(true);
   };
@@ -791,12 +944,16 @@ function App() {
   const actions: Record<string, () => void> = {
     new: () => openNewSession(),
     sidebar: () => (rail ? setRail(false) : showRail()),
-    details: () =>
-      details
-        ? setDetails(false)
-        : viewMode === "setup"
-          ? setDetails(true)
-          : openDock(dockPage),
+    details: () => {
+      if (fileDockOpen && activeCase) {
+        closeFileDock(activeCase.id);
+        setDetails(true);
+        return;
+      }
+      if (details) setDetails(false);
+      else if (viewMode === "setup") setDetails(true);
+      else openDock(dockPage);
+    },
     activity: () => openDock("activity"),
     source: () => openDock("source"),
     focus: toggleFocus,
@@ -1399,6 +1556,9 @@ function App() {
                       []
                     }
                     openDialog={openDialog}
+                    onOpenFileLink={(target, opts) =>
+                      handleOpenFileLink(activeCase.id, target, opts)
+                    }
                     onStopRun={async (runId) => {
                       await studio.stopRun(activeCase.id, runId);
                     }}
@@ -1630,7 +1790,122 @@ function App() {
               );
             })()}
 
-            {viewMode === "case" && activeCase && details && (
+            {viewMode === "case" &&
+              activeCase &&
+              fileDockOpen &&
+              activeFilePanel && (
+                <>
+                  {fileDockOverlay && (
+                    <button
+                      type="button"
+                      className="shade"
+                      aria-label="Dismiss file panel"
+                      onClick={() => closeFileDock(activeCase.id)}
+                    />
+                  )}
+                  <FilePreviewDock
+                    c={activeCase}
+                    tabs={activeFilePanel.tabs}
+                    activeTabId={activeFilePanel.activeTabId}
+                    width={shownFilePanelWidth}
+                    overlay={fileDockOverlay}
+                    explorerOpen={activeFilePanel.explorerOpen}
+                    onToggleExplorer={() =>
+                      setFilePanelsByCase((prev) => {
+                        const cur = prev[activeCase.id];
+                        if (!cur) return prev;
+                        return {
+                          ...prev,
+                          [activeCase.id]: {
+                            ...cur,
+                            explorerOpen: !cur.explorerOpen,
+                          },
+                        };
+                      })
+                    }
+                    onResize={(next) =>
+                      setFilePanelWidth(
+                        Math.max(
+                          340,
+                          Math.min(Math.floor(available * 0.65), Math.round(next)),
+                        ),
+                      )
+                    }
+                    onSelectTab={(tabId) =>
+                      setFilePanelsByCase((prev) => {
+                        const cur = prev[activeCase.id];
+                        if (!cur) return prev;
+                        return {
+                          ...prev,
+                          [activeCase.id]: { ...cur, activeTabId: tabId },
+                        };
+                      })
+                    }
+                    onCloseTab={(tabId) =>
+                      setFilePanelsByCase((prev) => {
+                        const cur = prev[activeCase.id];
+                        if (!cur) return prev;
+                        const idx = cur.tabs.findIndex((t) => t.id === tabId);
+                        const tabs = cur.tabs.filter((t) => t.id !== tabId);
+                        if (tabs.length === 0) {
+                          return {
+                            ...prev,
+                            [activeCase.id]: {
+                              ...cur,
+                              open: false,
+                              tabs: [],
+                              activeTabId: "",
+                            },
+                          };
+                        }
+                        const nextActive =
+                          cur.activeTabId === tabId
+                            ? tabs[Math.min(idx, tabs.length - 1)].id
+                            : cur.activeTabId;
+                        return {
+                          ...prev,
+                          [activeCase.id]: {
+                            ...cur,
+                            tabs,
+                            activeTabId: nextActive,
+                          },
+                        };
+                      })
+                    }
+                    onCloseDock={() => closeFileDock(activeCase.id)}
+                    onPopOutModal={(req) => {
+                      closeFileDock(activeCase.id);
+                      setFileModal({ caseId: activeCase.id, req });
+                    }}
+                    onNavigateTarget={(target, opts) => {
+                      openFileInPanel(
+                        activeCase.id,
+                        {
+                          target,
+                          baseDir: opts?.baseDir,
+                          requestId: Date.now(),
+                        },
+                        target === "." || target.endsWith("/"),
+                      );
+                    }}
+                    onOpenFolder={(dirRel) => {
+                      openFileInPanel(
+                        activeCase.id,
+                        {
+                          target: dirRel ? `${dirRel}/` : ".",
+                          baseDir: "",
+                          requestId: Date.now(),
+                        },
+                        true,
+                      );
+                    }}
+                    onOpenWorkspaceReview={() => openReview()}
+                    onNotice={tell}
+                  />
+                </>
+              )}
+
+            {viewMode === "case" && activeCase && details && !fileDockOpen && (
               <>
                 {overlay && (
                   <button
@@ -1951,6 +2226,16 @@ function App() {
             </div>
           </Modal>
         )
+      )}
+      {fileModal && activeCase && fileModal.caseId === activeCase.id && (
+        <FilePreviewModal
+          c={activeCase}
+          initialRequest={fileModal.req}
+          onClose={() => setFileModal(null)}
+          onOpenInPanel={(req) => openFileInPanel(activeCase.id, req)}
+          onOpenWorkspaceReview={() => openReview()}
+          onNotice={tell}
+        />
       )}
       {dialog !== null && (
         <Dialogs

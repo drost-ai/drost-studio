@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUp,
@@ -50,6 +50,7 @@ import {
   type ToolCallRecord,
 } from "./api";
 import { CopyText, FormattedDraft, IconButton } from "./Controls";
+import { FileLinkContext, type FileLinkOpenOptions } from "./FileLinkContext";
 import { ModelPicker, type SelectedModel } from "./ModelPicker";
 
 import { ThreadFind, TurnScrubber, useThreadScroll } from "./ThreadNavigation";
@@ -335,6 +336,7 @@ function ToolCallRow({
   running: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const fileCtx = useContext(FileLinkContext);
   const target = summarizeToolTarget(tool);
   const hasDetails =
     tool.input != null ||
@@ -380,11 +382,22 @@ function ToolCallRow({
       {open && hasDetails && (
         <div className="tool-row-body">
           {tool.title && <div>{tool.title}</div>}
-          {tool.locations?.map((location, i) => (
-            <div key={i} className="code">
-              {location}
-            </div>
-          ))}
+          {tool.locations?.map((location, i) =>
+            fileCtx?.enabled ? (
+              <button
+                key={i}
+                type="button"
+                className="code tool-loc-link"
+                onClick={() => fileCtx.openFileLink(location)}
+              >
+                {location}
+              </button>
+            ) : (
+              <div key={i} className="code">
+                {location}
+              </div>
+            ),
+          )}
           {input && (
             <ToolDetail label="Input" text={input} copyLabel="Copy input" />
           )}
@@ -719,6 +732,7 @@ export function Thread({
   liveTools,
   pendingPermissions,
   openDialog,
+  onOpenFileLink,
   onStopRun,
   onRetryRun,
   onRespondPermission,
@@ -732,6 +746,7 @@ export function Thread({
   liveTools: Record<string, ToolCallRecord[]>;
   pendingPermissions: PendingPermissionRequest[];
   openDialog: (t: DialogTopic) => void;
+  onOpenFileLink?: (target: string, options?: FileLinkOpenOptions) => void;
   onStopRun: (runId: string) => Promise<void>;
   onRetryRun: (run: CaseRun) => Promise<void>;
   onRespondPermission: (
@@ -762,12 +777,31 @@ export function Thread({
     }
   }
 
+  const canOpenFiles = Boolean(
+    onOpenFileLink &&
+      (c.mode === "Coding" ||
+        Boolean(c.config.workspacePath) ||
+        c.revisions.some((r) => (r.artifacts?.length ?? 0) > 0)),
+  );
+  const fileLinkCtx = useMemo(
+    () =>
+      canOpenFiles && onOpenFileLink
+        ? {
+            enabled: true,
+            baseDir: "",
+            openFileLink: onOpenFileLink,
+          }
+        : null,
+    [canOpenFiles, onOpenFileLink],
+  );
+
   const latestSnapshot = c.revisions.find(
     (r) => r.revision === c.currentRevision,
   );
 
   return (
-    <div className="lane thread drost-chat" data-mode={c.mode} ref={lane}>
+    <FileLinkContext.Provider value={fileLinkCtx}>
+      <div className="lane thread drost-chat" data-mode={c.mode} ref={lane}>
       <TurnScrubber runs={c.runs} lane={lane} liveChunks={liveChunks} />
       <ThreadFind lane={lane} />
       {!coding && c.runs.length === 0 && c.question && (
@@ -1223,6 +1257,7 @@ export function Thread({
       )}
       {latest}
     </div>
+    </FileLinkContext.Provider>
   );
 }
 

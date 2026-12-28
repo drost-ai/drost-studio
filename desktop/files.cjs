@@ -6,6 +6,7 @@ const { lstat, open, opendir } = fs.promises;
 const path = require("node:path");
 const { homedir } = require("node:os");
 const { createHash } = require("node:crypto");
+const { spawn } = require("node:child_process");
 const { inflate } = require("node:zlib");
 const unzip = require("node:util").promisify(inflate);
 
@@ -18,7 +19,33 @@ const tooLarge = "Preview is limited to 128 KiB and 4,000 lines per file.";
 const missing = "This item is no longer here. It may have moved or been deleted.";
 const noGit = "No supported local Git repository in this folder.";
 const grants = new WeakMap();
+const nativeFolders = new WeakMap();
 let active = 0;
+
+function canonicalMacRoot(rawRoot) {
+  if (
+    process.platform === "darwin" &&
+    typeof rawRoot === "string" &&
+    /^\/(?:var|tmp)\//.test(rawRoot)
+  ) {
+    return `/private${rawRoot}`;
+  }
+  return rawRoot;
+}
+
+function grantNativeFolder(cases, folderPath) {
+  if (!cases || typeof folderPath !== "string" || !folderPath.startsWith("/")) {
+    return;
+  }
+  let set = nativeFolders.get(cases);
+  if (!set) {
+    set = new Set();
+    nativeFolders.set(cases, set);
+  }
+  const clean = folderPath.replace(/\/+$/, "") || "/";
+  set.add(clean);
+  set.add(canonicalMacRoot(clean));
+}
 
 class ReviewError extends Error {}
 function check(ok, message = invalid) {
@@ -72,13 +99,22 @@ async function rootStat(root) {
 async function workspace(cases, id) {
   check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id));
   const doc = await cases.getCase(id);
-  const root = doc?.config?.workspacePath;
-  check(
+  const rawRoot = doc?.config?.workspacePath;
+  const validCodingLocal =
     doc?.mode === "Coding" &&
+    doc.config?.mode === "Coding" &&
+    doc.config?.sourceType === "local_workspace" &&
+    doc.sourceLabel === rawRoot;
+  const validFieldLocal =
+    (doc?.mode === "Red" || doc?.mode === "Blue") &&
+    doc.config?.mode === doc.mode &&
+    (!doc.config?.machineId || doc.config.machineId === "local") &&
+    typeof rawRoot === "string" &&
+    rawRoot.length > 0;
+  const root = canonicalMacRoot(rawRoot);
+  check(
+    (validCodingLocal || validFieldLocal) &&
       doc.id === id &&
-      doc.config?.mode === "Coding" &&
-      doc.config?.sourceType === "local_workspace" &&
-      doc.sourceLabel === root &&
       path.sep === "/" &&
       typeof root === "string" &&
       root.startsWith("/") &&
@@ -95,14 +131,16 @@ async function workspace(cases, id) {
   const allowed = grants.get(cases);
   let grant = allowed.get(id);
   if (!grant || grant.root !== root) {
-    if (process.versions.electron) {
+    const cleanRoot = root.replace(/\/+$/, "") || "/";
+    const nativelyChosen = nativeFolders.get(cases)?.has(cleanRoot) === true;
+    if (process.versions.electron && !nativelyChosen) {
       const { dialog } = require("electron");
       const choice = await dialog.showMessageBox({
         type: "question",
         message: "Allow read-only review of this Coding folder?",
         detail: `${root}\n\nStudio can preview and search local files and inspect local Git history for this session.`,
         buttons: ["Cancel", "Allow review"],
-        defaultId: 0,
+        defaultId: 1,
         cancelId: 0,
         noLink: true,
       });
@@ -477,13 +515,530 @@ async function diff(ws, rel) {
   return { hash: hash.slice(0, 8), before: text(before), after: after ? text(after) : [] };
 }
 
-async function remoteFiles(cases, doc, op, rel, payload) {
+function isMarkdownPath(relPath) {
+  return /\.(?:md|mdx|markdown|mdown|mkd)$/i.test(relPath);
+}
+
+function safeDecodeURI(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function parseFileLinkTarget(rawInput) {
+  check(
+    typeof rawInput === "string" &&
+      rawInput.trim().length > 0 &&
+      rawInput.length <= 2048 &&
+      !/[\x00-\x1f\x7f]/.test(rawInput),
+    "Select a valid file reference.",
+  );
+  let trimmed = rawInput.trim();
+  if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  if (/^sandbox:/i.test(trimmed)) {
+    trimmed = trimmed.slice("sandbox:".length);
+  } else if (/^file:\/\//i.test(trimmed)) {
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new ReviewError("Invalid file URL.");
+    }
+    check(
+      !parsed.hostname || parsed.hostname.toLowerCase() === "localhost",
+      "Network file shares cannot be opened.",
+    );
+    trimmed = `${parsed.pathname}${parsed.hash || ""}`;
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    const schemeRest = trimmed.slice(trimmed.indexOf(":") + 1);
+    if (!/^\d+(?::\d+|-\d+)?$/.test(schemeRest)) {
+      throw new ReviewError("External links are not opened as workspace files.");
+    }
+  }
+
+  let hash = "";
+  const hashIdx = trimmed.indexOf("#");
+  if (hashIdx >= 0) {
+    hash = trimmed.slice(hashIdx);
+    trimmed = trimmed.slice(0, hashIdx);
+  }
+  const queryIdx = trimmed.indexOf("?");
+  if (queryIdx >= 0) {
+    trimmed = trimmed.slice(0, queryIdx);
+  }
+
+  let decodedPath = safeDecodeURI(trimmed).trim();
+  if (!decodedPath.startsWith("/") && decodedPath.includes("\\")) {
+    decodedPath = decodedPath.replaceAll("\\", "/");
+  }
+
+  let line;
+  let column;
+  let endLine;
+  let anchor;
+
+  const posSuffix = /:(\d+)(?::(\d+)|-(\d+))?$/.exec(decodedPath);
+  if (posSuffix) {
+    decodedPath = decodedPath.slice(0, -posSuffix[0].length);
+    const l = Number.parseInt(posSuffix[1], 10);
+    const c = posSuffix[2] ? Number.parseInt(posSuffix[2], 10) : undefined;
+    const e = posSuffix[3] ? Number.parseInt(posSuffix[3], 10) : undefined;
+    if (l > 0) line = l;
+    if (c && c > 0) column = c;
+    if (l > 0 && e && e >= l) endLine = e;
+  }
+
+  if (hash) {
+    const hashPos = /^#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?$/i.exec(hash);
+    if (hashPos) {
+      if (!line) {
+        const l = Number.parseInt(hashPos[1], 10);
+        const c = hashPos[2] ? Number.parseInt(hashPos[2], 10) : undefined;
+        const e = hashPos[3] ? Number.parseInt(hashPos[3], 10) : undefined;
+        if (l > 0) line = l;
+        if (c && c > 0) column = c;
+        if (l > 0 && e && e >= l) endLine = e;
+      }
+    } else if (hash.length > 1) {
+      anchor = safeDecodeURI(hash.slice(1)).trim();
+    }
+  }
+
+  const wantsDirectory = decodedPath.length > 1 && decodedPath.endsWith("/");
+  const cleanPath =
+    decodedPath === "/" ? "/" : decodedPath.replace(/\/+$/, "");
+  check(cleanPath.length > 0, "Select a valid file path.");
+
+  return {
+    rawPath: cleanPath,
+    wantsDirectory,
+    ...(line ? { line } : {}),
+    ...(column ? { column } : {}),
+    ...(endLine ? { endLine } : {}),
+    ...(anchor ? { anchor } : {}),
+  };
+}
+
+function normalizeBaseDir(rawBase) {
+  if (typeof rawBase !== "string" || !rawBase.trim()) return "";
+  const cleaned = rawBase.trim().replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+  if (!cleaned || cleaned === ".") return "";
+  return safe(cleaned) ? cleaned : "";
+}
+
+function collapseRelativeSegments(baseDir, relInput) {
+  const combined = baseDir ? `${baseDir}/${relInput}` : relInput;
+  const out = [];
+  for (const seg of combined.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (out.length === 0) return null;
+      out.pop();
+    } else {
+      out.push(seg);
+    }
+  }
+  return out.join("/");
+}
+
+function stripRepeatedRootSuffix(relPath, rootPath) {
+  if (!relPath || relPath.startsWith("/")) return null;
+  const pathSegs = relPath.split("/").filter(Boolean);
+  const rootSegs = rootPath.split("/").filter(Boolean);
+  for (let count = Math.min(rootSegs.length, pathSegs.length - 1); count > 0; count--) {
+    const prefix = rootSegs.slice(-count);
+    if (prefix.every((seg, idx) => seg === pathSegs[idx])) {
+      const rest = pathSegs.slice(count).join("/");
+      return rest || null;
+    }
+  }
+  return null;
+}
+
+function rankWorkspaceCandidate(entryPath, baseDir) {
+  const inBase =
+    baseDir && (entryPath === baseDir || entryPath.startsWith(baseDir + "/"))
+      ? 0
+      : 1;
+  const depth = entryPath.split("/").length;
+  return [inBase, depth, entryPath.length];
+}
+
+function compareCandidateRank(a, b, baseDir) {
+  const ra = rankWorkspaceCandidate(a, baseDir);
+  const rb = rankWorkspaceCandidate(b, baseDir);
+  return (
+    ra[0] - rb[0] ||
+    ra[1] - rb[1] ||
+    ra[2] - rb[2] ||
+    a.localeCompare(b)
+  );
+}
+
+function pickWorkspaceEntryMatch(queryPath, entries, baseDir, wantsDirectory) {
+  const clean = queryPath.replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!clean || clean.includes("..")) return null;
+  const pool = entries.filter((e) =>
+    wantsDirectory ? e.folder : !e.folder,
+  );
+  if (!clean.includes("/")) {
+    const exact = pool
+      .filter((e) => e.name === clean)
+      .map((e) => e.path)
+      .sort((a, b) => compareCandidateRank(a, b, baseDir));
+    if (exact.length > 0) return exact[0];
+    const folded = clean.toLowerCase();
+    const ci = pool
+      .filter((e) => e.name.toLowerCase() === folded)
+      .map((e) => e.path)
+      .sort((a, b) => compareCandidateRank(a, b, baseDir));
+    return ci.length === 1 ? ci[0] : null;
+  }
+  const suffix = `/${clean}`;
+  const exactSuffix = pool
+    .filter((e) => e.path === clean || e.path.endsWith(suffix))
+    .map((e) => e.path)
+    .sort((a, b) => compareCandidateRank(a, b, baseDir));
+  if (exactSuffix.length > 0) return exactSuffix[0];
+  const lowerClean = clean.toLowerCase();
+  const lowerSuffix = `/${lowerClean}`;
+  const ciSuffix = pool
+    .filter(
+      (e) =>
+        e.path.toLowerCase() === lowerClean ||
+        e.path.toLowerCase().endsWith(lowerSuffix),
+    )
+    .map((e) => e.path)
+    .sort((a, b) => compareCandidateRank(a, b, baseDir));
+  return ciSuffix.length === 1 ? ciSuffix[0] : null;
+}
+
+async function collectLocalWorkspaceEntries(ws) {
+  const queue = [""];
+  const out = [];
+  let dirs = 0;
+  let scanned = 0;
+  while (queue.length > 0 && dirs < 80 && scanned < 2400 && performance.now() < ws.deadline) {
+    const dirRel = queue.shift();
+    dirs++;
+    let batch;
+    try {
+      batch = await list(ws, dirRel, Math.min(300, 2400 - scanned));
+    } catch {
+      continue;
+    }
+    scanned += batch.scanned;
+    for (const ent of batch.entries) {
+      out.push(ent);
+      if (ent.folder) queue.push(ent.path);
+    }
+  }
+  return out;
+}
+
+function resolveCandidateRelPaths(parsed, rootPath, homePath, baseDir) {
+  let raw = parsed.rawPath;
+  if (raw === "~" || raw.startsWith("~/")) {
+    check(homePath && homePath.startsWith("/"), "Home path is unavailable.");
+    raw = raw === "~" ? homePath : `${homePath.replace(/\/+$/, "")}/${raw.slice(2)}`;
+  }
+  if (raw.startsWith("/")) {
+    const normalized =
+      canonicalMacRoot(path.posix.normalize(raw).replace(/\/+$/, "")) || "/";
+    const cleanRoot = canonicalMacRoot(rootPath.replace(/\/+$/, ""));
+    check(
+      normalized === cleanRoot || normalized.startsWith(cleanRoot + "/"),
+      "That path is outside this session’s workspace folder.",
+    );
+    const rel = normalized === cleanRoot ? "" : normalized.slice(cleanRoot.length + 1);
+    return { exactOnly: true, candidates: [rel] };
+  }
+
+  const candidates = [];
+  const pushUnique = (val) => {
+    if (val !== null && val !== undefined && !candidates.includes(val)) {
+      candidates.push(val);
+    }
+  };
+  const explicitRel = raw.startsWith("./") || raw.startsWith("../");
+  if (baseDir) {
+    const fromBase = collapseRelativeSegments(baseDir, raw);
+    if (fromBase === null && raw.startsWith("../")) {
+      throw new ReviewError("That relative link points outside this workspace folder.");
+    }
+    pushUnique(fromBase);
+  }
+  if (!explicitRel || !baseDir) {
+    const fromRoot = collapseRelativeSegments("", raw);
+    if (fromRoot === null && raw.startsWith("../")) {
+      throw new ReviewError("That relative link points outside this workspace folder.");
+    }
+    pushUnique(fromRoot);
+    if (fromRoot) {
+      pushUnique(stripRepeatedRootSuffix(fromRoot, rootPath));
+    }
+  }
+  return { exactOnly: false, candidates };
+}
+
+async function resolveLocalFileTarget(ws, payload) {
+  const parsed = parseFileLinkTarget(payload.target);
+  const baseDir = normalizeBaseDir(payload.baseDir);
+  const cleanRoot = ws.root.replace(/\/+$/, "");
+  const projectName = ws.doc.projectName || path.posix.basename(cleanRoot) || "workspace";
+  const { exactOnly, candidates } = resolveCandidateRelPaths(
+    parsed,
+    cleanRoot,
+    homedir(),
+    baseDir,
+  );
+
+  let matchedRel = null;
+  let matchedFolder = false;
+
+  for (const cand of candidates) {
+    if (cand === "") {
+      matchedRel = "";
+      matchedFolder = true;
+      break;
+    }
+    if (!safe(cand)) continue;
+    try {
+      const info = await inspect(ws, cand);
+      if (parsed.wantsDirectory && !info.stat.isDirectory()) continue;
+      matchedRel = cand;
+      matchedFolder = info.stat.isDirectory();
+      break;
+    } catch {
+      /* try next candidate */
+    }
+  }
+
+  if (matchedRel === null && !exactOnly && !parsed.rawPath.startsWith("../")) {
+    const lookupQuery = stripRepeatedRootSuffix(parsed.rawPath, cleanRoot) || parsed.rawPath;
+    const allEntries = await collectLocalWorkspaceEntries(ws);
+    const found = pickWorkspaceEntryMatch(
+      lookupQuery,
+      allEntries,
+      baseDir,
+      parsed.wantsDirectory,
+    );
+    if (found && safe(found)) {
+      const info = await inspect(ws, found);
+      matchedRel = found;
+      matchedFolder = info.stat.isDirectory();
+    }
+  }
+
+  check(matchedRel !== null, missing);
+
+  if (matchedFolder) {
+    return {
+      kind: "directory",
+      relPath: matchedRel,
+      fullPath: matchedRel ? `${cleanRoot}/${matchedRel}` : cleanRoot,
+      rootPath: cleanRoot,
+      projectName,
+      name: matchedRel ? path.posix.basename(matchedRel) : path.posix.basename(cleanRoot),
+      isRemote: false,
+      machineLabel: "Local Machine",
+    };
+  }
+
+  const data = await bytes(ws, matchedRel);
+  const lines = text(data);
+  return {
+    kind: "file",
+    relPath: matchedRel,
+    fullPath: `${cleanRoot}/${matchedRel}`,
+    rootPath: cleanRoot,
+    projectName,
+    name: path.posix.basename(matchedRel),
+    lines,
+    size: data.length,
+    isMarkdown: isMarkdownPath(matchedRel),
+    isRemote: false,
+    machineLabel: "Local Machine",
+    ...(parsed.line ? { line: parsed.line } : {}),
+    ...(parsed.column ? { column: parsed.column } : {}),
+    ...(parsed.endLine ? { endLine: parsed.endLine } : {}),
+    ...(parsed.anchor ? { anchor: parsed.anchor } : {}),
+  };
+}
+
+function resolveArtifactFallback(doc, rawTarget) {
+  if (!doc || !Array.isArray(doc.revisions) || doc.revisions.length === 0) {
+    return null;
+  }
+  const parsed = parseFileLinkTarget(rawTarget);
+  const baseName = path.posix.basename(parsed.rawPath);
+  const orderedRevs = [...doc.revisions].sort((a, b) =>
+    a.revision === doc.currentRevision
+      ? -1
+      : b.revision === doc.currentRevision
+        ? 1
+        : b.revision - a.revision,
+  );
+  for (const snap of orderedRevs) {
+    for (const art of snap.artifacts || []) {
+      if (
+        art &&
+        typeof art.name === "string" &&
+        typeof art.preview === "string" &&
+        (art.name === parsed.rawPath ||
+          art.name === baseName ||
+          art.name.toLowerCase() === baseName.toLowerCase())
+      ) {
+        const cleanLines = art.preview.replace(/\r\n?/g, "\n").split("\n");
+        return {
+          kind: "file",
+          relPath: art.name,
+          fullPath: `${snap.sourceLabel || "Evidence"}/${art.name}`,
+          rootPath: "",
+          projectName: doc.projectName || doc.title || "Evidence",
+          name: path.posix.basename(art.name),
+          lines: cleanLines,
+          size: art.bytes || Buffer.byteLength(art.preview, "utf8"),
+          isMarkdown: isMarkdownPath(art.name),
+          isRemote: false,
+          isArtifact: true,
+          machineLabel: `Frozen E${snap.revision}`,
+          ...(parsed.line ? { line: parsed.line } : {}),
+          ...(parsed.column ? { column: parsed.column } : {}),
+          ...(parsed.endLine ? { endLine: parsed.endLine } : {}),
+          ...(parsed.anchor ? { anchor: parsed.anchor } : {}),
+        };
+      }
+    }
+  }
+  return null;
+}
+
+const MACOS_EDITOR_BUNDLES = [
+  { id: "cursor", label: "Cursor", appName: "Cursor.app", gotoFlag: true },
+  {
+    id: "vscode",
+    label: "VS Code",
+    appName: "Visual Studio Code.app",
+    gotoFlag: true,
+  },
+  { id: "zed", label: "Zed", appName: "Zed.app", gotoFlag: false },
+  { id: "windsurf", label: "Windsurf", appName: "Windsurf.app", gotoFlag: true },
+  {
+    id: "sublime",
+    label: "Sublime Text",
+    appName: "Sublime Text.app",
+    gotoFlag: false,
+  },
+  { id: "xcode", label: "Xcode", appName: "Xcode.app", gotoFlag: false },
+];
+
+function findMacAppBundle(appName) {
+  for (const dir of ["/Applications", path.join(homedir(), "Applications")]) {
+    const candidate = path.join(dir, appName);
+    try {
+      if (fs.statSync(candidate).isDirectory()) return candidate;
+    } catch {
+      /* not installed here */
+    }
+  }
+  return null;
+}
+
+function listAvailableLocalEditors() {
+  const editors = [];
+  if (process.platform === "darwin") {
+    for (const item of MACOS_EDITOR_BUNDLES) {
+      if (findMacAppBundle(item.appName)) {
+        editors.push({ id: item.id, label: item.label, kind: "editor" });
+      }
+    }
+    editors.push({ id: "textedit", label: "TextEdit", kind: "editor" });
+    editors.push({ id: "finder", label: "Reveal in Finder", kind: "finder" });
+  } else {
+    editors.push({ id: "finder", label: "Show in Folder", kind: "finder" });
+  }
+  return editors;
+}
+
+async function openLocalFileExternal(ws, rel, payload) {
+  const editorId = String(payload.editor || "finder");
+  const { file, stat } = await inspect(ws, rel);
+  if (editorId === "finder") {
+    if (process.versions.electron) {
+      require("electron").shell.showItemInFolder(file);
+    }
+    return { opened: true, editor: "finder" };
+  }
+  check(stat.isFile(), "Only regular workspace text files can be opened in an editor.");
+  // Verify UTF-8 text & credential exclusion before passing to external editor
+  text(await bytes(ws, rel));
+  check(process.platform === "darwin", "External editor launch is only supported on macOS.");
+
+  let openArgs;
+  if (editorId === "textedit") {
+    openArgs = ["-t", file];
+  } else {
+    const spec = MACOS_EDITOR_BUNDLES.find((b) => b.id === editorId);
+    check(spec, "Unsupported editor selection.");
+    const bundlePath = findMacAppBundle(spec.appName);
+    check(bundlePath, `${spec.label} is not installed in Applications.`);
+    const line = Number.isInteger(payload.line) && payload.line > 0 ? payload.line : 0;
+    const col = Number.isInteger(payload.column) && payload.column > 0 ? payload.column : 1;
+    openArgs =
+      spec.gotoFlag && line > 0
+        ? ["-a", bundlePath, "--args", "-g", `${file}:${line}:${col}`]
+        : ["-a", bundlePath, file];
+  }
+
+  await new Promise((resolve, reject) => {
+    const child = spawn("/usr/bin/open", openArgs, {
+      cwd: homedir(),
+      detached: true,
+      stdio: "ignore",
+    });
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+  return { opened: true, editor: editorId };
+}
+
+async function saveCopyDialog(data, fileName, win) {
+  check(
+    process.versions.electron,
+    "Saving a file copy requires the Studio desktop window.",
+  );
+  const { dialog } = require("electron");
+  const safeBase = path.posix.basename(fileName || "file.txt") || "file.txt";
+  const result = await dialog.showSaveDialog(win || undefined, {
+    title: "Save file copy",
+    defaultPath: safeBase,
+  });
+  if (result.canceled || !result.filePath) {
+    return { saved: false, filePath: null };
+  }
+  await fs.promises.writeFile(result.filePath, data);
+  return { saved: true, filePath: result.filePath };
+}
+
+async function remoteFiles(cases, doc, op, rel, payload, win) {
   const root = doc?.config?.workspacePath;
   const machineId = doc?.config?.machineId;
-  check(
-    doc?.mode === "Coding" &&
+  const validRemoteMode =
+    (doc?.mode === "Coding" &&
       doc.config?.mode === "Coding" &&
-      doc.config?.sourceType === "remote_workspace" &&
+      doc.config?.sourceType === "remote_workspace") ||
+    ((doc?.mode === "Red" || doc?.mode === "Blue") &&
+      doc.config?.mode === doc.mode);
+  check(
+    validRemoteMode &&
       Boolean(cases.machines) &&
       typeof root === "string" &&
       root.startsWith("/"),
@@ -491,6 +1046,161 @@ async function remoteFiles(cases, doc, op, rel, payload) {
   );
   if (op === "git" || op === "diff") {
     throw new ReviewError("Git history preview is only available for local folders.");
+  }
+  if (op === "editors") {
+    return { isRemote: true, editors: [] };
+  }
+  if (op === "openExternal") {
+    throw new ReviewError(
+      "Remote SSH files live on the remote machine. Copy the remote path or save a local copy instead.",
+    );
+  }
+  if (op === "saveCopy") {
+    const data = await cases.machines
+      .readRemoteFileBytes(machineId, root, rel, MAX_FILE)
+      .catch((e) => {
+        if (e.code === "TOO_LARGE") throw new ReviewError(tooLarge);
+        if (e.code === "ENOENT") throw new ReviewError(missing);
+        throw new ReviewError(unavailable);
+      });
+    text(data);
+    return saveCopyDialog(data, rel, win);
+  }
+  if (op === "resolve") {
+    const parsed = parseFileLinkTarget(payload.target);
+    const baseDir = normalizeBaseDir(payload.baseDir);
+    const cleanRoot = root.replace(/\/+$/, "");
+    const machine = cases.machines.getMachine?.(machineId) || null;
+    const machineLabel =
+      machine?.label || doc.config?.machineLabel || machineId || "Remote VM";
+    const remoteHome = machine?.remoteHome || "";
+    const projectName =
+      doc.projectName || path.posix.basename(cleanRoot) || "workspace";
+    const { exactOnly, candidates } = resolveCandidateRelPaths(
+      parsed,
+      cleanRoot,
+      remoteHome,
+      baseDir,
+    );
+
+    let matchedRel = null;
+    let matchedFolder = false;
+
+    for (const cand of candidates) {
+      if (cand === "") {
+        matchedRel = "";
+        matchedFolder = true;
+        break;
+      }
+      if (!safe(cand)) continue;
+      if (typeof cases.machines.statRemoteWorkspaceEntry === "function") {
+        const kind = await cases.machines
+          .statRemoteWorkspaceEntry(machineId, cleanRoot, cand)
+          .catch(() => null);
+        if (!kind) continue;
+        if (parsed.wantsDirectory && kind !== "directory") continue;
+        matchedRel = cand;
+        matchedFolder = kind === "directory";
+        break;
+      } else if (!parsed.wantsDirectory) {
+        try {
+          const probe = await cases.machines.readRemoteFileBytes(
+            machineId,
+            cleanRoot,
+            cand,
+            MAX_FILE,
+          );
+          const lines = text(probe);
+          return {
+            kind: "file",
+            relPath: cand,
+            fullPath: `${cleanRoot}/${cand}`,
+            rootPath: cleanRoot,
+            projectName,
+            name: path.posix.basename(cand),
+            lines,
+            size: probe.length,
+            isMarkdown: isMarkdownPath(cand),
+            isRemote: true,
+            machineLabel,
+            ...(parsed.line ? { line: parsed.line } : {}),
+            ...(parsed.column ? { column: parsed.column } : {}),
+            ...(parsed.endLine ? { endLine: parsed.endLine } : {}),
+            ...(parsed.anchor ? { anchor: parsed.anchor } : {}),
+          };
+        } catch (e) {
+          if (e.code === "TOO_LARGE") throw new ReviewError(tooLarge);
+        }
+      }
+    }
+
+    if (
+      matchedRel === null &&
+      !exactOnly &&
+      !parsed.rawPath.startsWith("../") &&
+      typeof cases.machines.findRemoteWorkspaceFiles === "function"
+    ) {
+      const lookupQuery =
+        stripRepeatedRootSuffix(parsed.rawPath, cleanRoot) || parsed.rawPath;
+      const remoteEntries = await cases.machines.findRemoteWorkspaceFiles(
+        machineId,
+        cleanRoot,
+        visible,
+        1200,
+      );
+      const found = pickWorkspaceEntryMatch(
+        lookupQuery,
+        remoteEntries,
+        baseDir,
+        parsed.wantsDirectory,
+      );
+      if (found && safe(found)) {
+        matchedRel = found;
+        const entry = remoteEntries.find((e) => e.path === found);
+        matchedFolder = Boolean(entry?.folder);
+      }
+    }
+
+    check(matchedRel !== null, missing);
+    if (matchedFolder) {
+      return {
+        kind: "directory",
+        relPath: matchedRel,
+        fullPath: matchedRel ? `${cleanRoot}/${matchedRel}` : cleanRoot,
+        rootPath: cleanRoot,
+        projectName,
+        name: matchedRel
+          ? path.posix.basename(matchedRel)
+          : path.posix.basename(cleanRoot),
+        isRemote: true,
+        machineLabel,
+      };
+    }
+
+    const data = await cases.machines
+      .readRemoteFileBytes(machineId, cleanRoot, matchedRel, MAX_FILE)
+      .catch((e) => {
+        if (e.code === "TOO_LARGE") throw new ReviewError(tooLarge);
+        if (e.code === "ENOENT") throw new ReviewError(missing);
+        throw new ReviewError(unavailable);
+      });
+    return {
+      kind: "file",
+      relPath: matchedRel,
+      fullPath: `${cleanRoot}/${matchedRel}`,
+      rootPath: cleanRoot,
+      projectName,
+      name: path.posix.basename(matchedRel),
+      lines: text(data),
+      size: data.length,
+      isMarkdown: isMarkdownPath(matchedRel),
+      isRemote: true,
+      machineLabel,
+      ...(parsed.line ? { line: parsed.line } : {}),
+      ...(parsed.column ? { column: parsed.column } : {}),
+      ...(parsed.endLine ? { endLine: parsed.endLine } : {}),
+      ...(parsed.anchor ? { anchor: parsed.anchor } : {}),
+    };
   }
   if (op === "list") {
     return cases.machines.listRemoteFiles(machineId, root, rel, visible);
@@ -586,25 +1296,81 @@ async function remoteFiles(cases, doc, op, rel, payload) {
   }
 }
 
-async function files(cases, id, op, payload = {}) {
+async function files(cases, id, op, payload = {}, win) {
   check(active < 5, "Review is busy. Try again shortly.");
-  check(["list", "read", "search", "turn", "git", "diff"].includes(op));
+  check(
+    [
+      "list",
+      "read",
+      "search",
+      "turn",
+      "git",
+      "diff",
+      "resolve",
+      "editors",
+      "openExternal",
+      "saveCopy",
+    ].includes(op),
+  );
   check(payload && typeof payload === "object" && !Array.isArray(payload));
   const rel = payload.path === undefined ? "" : payload.path;
-  check((rel === "" && !["read", "diff"].includes(op)) || safe(rel));
+  if (!["resolve", "editors"].includes(op) && !(op === "saveCopy" && payload.artifact)) {
+    check(
+      (rel === "" && !["read", "diff", "openExternal", "saveCopy"].includes(op)) ||
+        safe(rel),
+    );
+  }
   active++;
   try {
     check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id));
     const peek = await cases.getCase(id);
+    if (op === "saveCopy" && payload.artifact) {
+      const art = resolveArtifactFallback(peek, rel);
+      check(art, missing);
+      const rawBuf = Buffer.from(art.lines.join("\n"), "utf8");
+      check(!sensitive(rawBuf.toString("utf8")), "This text may contain credentials and is hidden.");
+      return await saveCopyDialog(rawBuf, art.name, win);
+    }
     if (
-      peek?.mode === "Coding" &&
       peek?.config?.machineId &&
       peek.config.machineId !== "local" &&
-      peek?.config?.sourceType === "remote_workspace"
+      (peek?.config?.sourceType === "remote_workspace" ||
+        ((peek?.mode === "Red" || peek?.mode === "Blue") &&
+          peek?.config?.mode === peek.mode &&
+          peek?.config?.workspacePath))
     ) {
-      return await remoteFiles(cases, peek, op, rel, payload);
+      try {
+        return await remoteFiles(cases, peek, op, rel, payload, win);
+      } catch (err) {
+        if (op === "resolve") {
+          const fallback = resolveArtifactFallback(peek, payload.target);
+          if (fallback) return fallback;
+        }
+        throw err;
+      }
     }
-    const ws = await workspace(cases, id);
+    if (
+      op === "resolve" &&
+      (peek?.mode === "Red" || peek?.mode === "Blue") &&
+      !peek?.config?.workspacePath
+    ) {
+      const fallback = resolveArtifactFallback(peek, payload.target);
+      check(fallback, missing);
+      return fallback;
+    }
+    if (op === "editors") {
+      return { isRemote: false, editors: listAvailableLocalEditors() };
+    }
+    let ws;
+    try {
+      ws = await workspace(cases, id);
+    } catch (err) {
+      if (op === "resolve") {
+        const fallback = resolveArtifactFallback(peek, payload.target);
+        if (fallback) return fallback;
+      }
+      throw err;
+    }
     switch (op) {
       case "list":
         return await list(ws, rel);
@@ -620,6 +1386,15 @@ async function files(cases, id, op, payload = {}) {
         return await git(ws);
       case "diff":
         return await diff(ws, rel);
+      case "resolve":
+        return await resolveLocalFileTarget(ws, payload);
+      case "openExternal":
+        return await openLocalFileExternal(ws, rel, payload);
+      case "saveCopy": {
+        const data = await bytes(ws, rel);
+        text(data);
+        return await saveCopyDialog(data, rel, win);
+      }
     }
   } catch (err) {
     if (err instanceof ReviewError) throw err;
@@ -628,4 +1403,4 @@ async function files(cases, id, op, payload = {}) {
     active--;
   }
 }
-module.exports = { files };
+module.exports = { files, parseFileLinkTarget, grantNativeFolder };

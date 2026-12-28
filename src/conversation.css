@@ -486,6 +486,22 @@
   gap: 5px;
   color: var(--muted);
 }
+.drost-chat .tool-row-body .tool-loc-link {
+  justify-content: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #5ca8ee;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drost-chat .tool-row-body .tool-loc-link:hover {
+  background: rgba(92, 168, 238, 0.12);
+  color: #7ebdf7;
+  text-decoration: underline;
+}
 .drost-chat .tool-detail-label {
   margin: 0;
   padding-left: 2px;
@@ -719,39 +735,100 @@
   color: #eaedf2;
   white-space: pre-wrap;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip) {
-  display: inline-block;
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.22em;
   font: 500 0.965em/1.45 var(--sans);
   padding: 0;
+  margin: 0;
   background: transparent;
   border: 0;
   border-radius: 3px;
   color: #5ca8ee;
   white-space: nowrap;
+  vertical-align: baseline;
+  user-select: text;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip) > svg {
-  display: inline;
+.answer.drost-md button.md-file-chip.is-clickable {
+  cursor: pointer;
+}
+.answer.drost-md button.md-file-chip.is-clickable:hover {
+  background: transparent;
+  color: #77b8f5;
+}
+.answer.drost-md button.md-file-chip.is-clickable .md-file-chip-label {
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 0.14s ease;
+}
+.answer.drost-md button.md-file-chip.is-clickable:hover .md-file-chip-label {
+  text-decoration-color: currentColor;
+}
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip) > svg {
+  display: inline-block;
   width: 0.98em;
   height: 0.98em;
-  margin-inline-end: 0.22em;
-  vertical-align: -0.14em;
+  flex-shrink: 0;
+  align-self: center;
+  transform: translateY(0.11em);
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="js"] > svg {
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="js"] > svg {
   color: #eab308;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="rs"] > svg {
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="rs"] > svg {
   color: #fb923c;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="css"] > svg {
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="css"] > svg {
   color: #a78bfa;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="data"] > svg {
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="data"] > svg {
   color: #34d399;
 }
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="md"] > svg,
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="agent"] > svg,
-.answer.drost-md :is(code.md-file-chip, span.md-file-chip)[data-file-kind="ts"] > svg {
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="md"] > svg,
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="agent"] > svg,
+.answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip)[data-file-kind="ts"] > svg {
   color: #5ca8ee;
+}
+.answer.drost-md code.md-code-file.is-clickable {
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+.answer.drost-md code.md-code-file.is-clickable:hover {
+  background: rgba(92, 168, 238, 0.13);
+  border-color: rgba(92, 168, 238, 0.34);
+  color: #f4f7fc;
+}
+.answer.drost-md :is(button.md-doc-link, span.md-doc-link) {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  color: #38dce2;
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition:
+    color 0.14s ease,
+    text-decoration-color 0.14s ease;
+  user-select: text;
+}
+.answer.drost-md button.md-doc-link.is-clickable {
+  cursor: pointer;
+}
+.answer.drost-md button.md-doc-link.is-clickable:hover {
+  background: transparent;
+  color: #62eaef;
+  text-decoration-color: currentColor;
 }
 .answer.drost-md .snippet {
   margin-block: 0.72em;

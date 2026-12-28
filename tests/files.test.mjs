@@ -190,3 +190,187 @@ test("local HEAD history, tracked changes and diffs without a Git executable or 
   await put(".git/HEAD", "ref: refs/heads/../../outside\n");
   await assert.rejects(run("git"));
 });
+
+test("generalized file link resolution: relative, baseDir, basename lookup, positions, anchors, folders and boundaries", async (t) => {
+  const { run, put, root, base } = await fixture(t);
+  await mkdir(join(root, "docs/guides"), { recursive: true });
+  await mkdir(join(root, "packages/core/src"), { recursive: true });
+  await put(
+    "docs/architecture.md",
+    "# DeepSeek Harness Architecture\n\n## Cordis\nPlugin runtime.\n",
+  );
+  await put("docs/primer.md", "# Primer\nWelcome to Cordis.\n");
+  await put("docs/guides/tutorial.md", "# Tutorial\nStep 1.\n");
+  await put("packages/core/src/engine.ts", "export const v = 1;\nexport const run = () => v;\n");
+  await put("AGENTS.md", "# Agent Rules\nFollow strict types.\n");
+  await writeFile(join(base, "secret-outside.md"), "outside");
+
+  // 1. Bare basename lookup: architecture.md -> docs/architecture.md
+  const byBasename = await run("resolve", { target: "architecture.md" });
+  assert.equal(byBasename.kind, "file");
+  assert.equal(byBasename.relPath, "docs/architecture.md");
+  assert.equal(byBasename.isMarkdown, true);
+  assert.equal(byBasename.lines[0], "# DeepSeek Harness Architecture");
+
+  // 2. Directory-relative link from inside docs/architecture.md: ./primer.md & ../AGENTS.md
+  const relSibling = await run("resolve", {
+    target: "./primer.md",
+    baseDir: "docs",
+  });
+  assert.equal(relSibling.relPath, "docs/primer.md");
+  assert.equal(relSibling.lines[0], "# Primer");
+
+  const relParent = await run("resolve", {
+    target: "../AGENTS.md#agent-rules",
+    baseDir: "docs",
+  });
+  assert.equal(relParent.relPath, "AGENTS.md");
+  assert.equal(relParent.anchor, "agent-rules");
+
+  // 3. Repeated root prefix + deep suffix lookup + :line:col / #L1-L2 positions
+  const repeatedPrefix = await run("resolve", {
+    target: "project/docs/architecture.md#L3-L4",
+  });
+  assert.equal(repeatedPrefix.relPath, "docs/architecture.md");
+  assert.equal(repeatedPrefix.line, 3);
+  assert.equal(repeatedPrefix.endLine, 4);
+
+  const bySuffix = await run("resolve", {
+    target: "core/src/engine.ts:2:8",
+  });
+  assert.equal(bySuffix.relPath, "packages/core/src/engine.ts");
+  assert.equal(bySuffix.line, 2);
+  assert.equal(bySuffix.column, 8);
+
+  // 4. Absolute path & file:// URL inside workspace work; outside workspace rejected
+  const absInside = await run("resolve", {
+    target: `file://${encodeURI(join(root, "src/item.js"))}#L2`,
+  });
+  assert.equal(absInside.relPath, "src/item.js");
+  assert.equal(absInside.line, 2);
+
+  await assert.rejects(
+    run("resolve", { target: join(base, "secret-outside.md") }),
+    /outside this session/,
+  );
+  await assert.rejects(
+    run("resolve", { target: "../../secret-outside.md", baseDir: "docs" }),
+    /outside this workspace/,
+  );
+  await assert.rejects(
+    run("resolve", { target: "https://example.com/docs/architecture.md" }),
+    /External links/,
+  );
+
+  // 5. Folder target resolution (e.g. packages/ or docs/)
+  const folderResolved = await run("resolve", { target: "docs/" });
+  assert.equal(folderResolved.kind, "directory");
+  assert.equal(folderResolved.relPath, "docs");
+});
+
+test("remote SSH workspace file link resolution and frozen Red/Blue artifact fallback", async () => {
+  const remoteDoc = {
+    id: "case-remote-1",
+    mode: "Coding",
+    projectName: "remote-lab",
+    sourceLabel: "kali-vm:/home/operator/harness",
+    config: {
+      mode: "Coding",
+      machineId: "ssh-kali",
+      machineLabel: "Kali VM",
+      sourceType: "remote_workspace",
+      workspacePath: "/home/operator/harness",
+    },
+    runs: [],
+  };
+  const remoteTree = new Map([
+    ["docs/architecture.md", "# Remote Harness\nRuns over OpenSSH.\n"],
+    ["src/main.rs", "fn main() {\n    println!(\"ok\");\n}\n"],
+  ]);
+  const machines = {
+    getMachine: () => ({
+      id: "ssh-kali",
+      label: "Kali VM",
+      remoteHome: "/home/operator",
+    }),
+    statRemoteWorkspaceEntry: async (_id, _root, rel) => {
+      if (rel === "docs" || rel === "src") return "directory";
+      return remoteTree.has(rel) ? "file" : null;
+    },
+    findRemoteWorkspaceFiles: async () => [
+      { path: "docs", name: "docs", folder: true },
+      { path: "docs/architecture.md", name: "architecture.md", folder: false },
+      { path: "src", name: "src", folder: true },
+      { path: "src/main.rs", name: "main.rs", folder: false },
+    ],
+    readRemoteFileBytes: async (_id, _root, rel) => {
+      if (!remoteTree.has(rel)) {
+        const e = new Error("ENOENT");
+        e.code = "ENOENT";
+        throw e;
+      }
+      return Buffer.from(remoteTree.get(rel), "utf8");
+    },
+  };
+  const remoteCases = { machines, getCase: () => remoteDoc };
+  const resolvedRemote = await review.files(
+    remoteCases,
+    remoteDoc.id,
+    "resolve",
+    { target: "architecture.md" },
+  );
+  assert.equal(resolvedRemote.kind, "file");
+  assert.equal(resolvedRemote.isRemote, true);
+  assert.equal(resolvedRemote.machineLabel, "Kali VM");
+  assert.equal(resolvedRemote.relPath, "docs/architecture.md");
+  assert.equal(resolvedRemote.lines[0], "# Remote Harness");
+
+  const resolvedHomePath = await review.files(
+    remoteCases,
+    remoteDoc.id,
+    "resolve",
+    { target: "~/harness/src/main.rs:2" },
+  );
+  assert.equal(resolvedHomePath.relPath, "src/main.rs");
+  assert.equal(resolvedHomePath.line, 2);
+
+  await assert.rejects(
+    review.files(remoteCases, remoteDoc.id, "resolve", {
+      target: "/etc/passwd",
+    }),
+    /outside this session/,
+  );
+
+  // Frozen Red investigation artifact fallback when no workspace folder exists
+  const redDoc = {
+    id: "case-red-1",
+    mode: "Red",
+    title: "Gateway review",
+    currentRevision: 1,
+    config: { mode: "Red", workspacePath: "" },
+    revisions: [
+      {
+        revision: 1,
+        sourceLabel: "app.internal",
+        artifacts: [
+          {
+            ref: "E1#file-1",
+            name: "nginx.conf",
+            bytes: 48,
+            sha256: "abc",
+            preview: "server {\n  listen 443 ssl;\n}",
+          },
+        ],
+      },
+    ],
+    runs: [],
+  };
+  const redCases = { getCase: () => redDoc };
+  const artResolved = await review.files(redCases, redDoc.id, "resolve", {
+    target: "nginx.conf:2",
+  });
+  assert.equal(artResolved.isArtifact, true);
+  assert.equal(artResolved.relPath, "nginx.conf");
+  assert.equal(artResolved.line, 2);
+  assert.equal(artResolved.lines[1], "  listen 443 ssl;");
+});

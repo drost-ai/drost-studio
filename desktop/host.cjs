@@ -265,6 +265,7 @@ function setup(win, entry) {
       return { canceled: true, path: null };
     }
     const chosen = result.filePaths[0];
+    require("./files.cjs").grantNativeFolder(backend.cases, chosen);
     backend.evidence.recordRecentWorkspace(chosen);
     return { canceled: false, path: chosen };
   });
@@ -307,7 +308,7 @@ function setup(win, entry) {
       case "review":
         return require("./review.cjs").review(c, id, a, b, win);
       case "files":
-        return require("./files.cjs").files(c, id, a, b);
+        return require("./files.cjs").files(c, id, a, b, win);
       case "transfer":
         return require("./transfer.cjs").transfer(c, id, a, win);
       case "relocate": {

@@ -1079,6 +1079,61 @@ class SshMachineService {
     return { entries, scanned, limited: scanned >= 300 };
   }
 
+  async findRemoteWorkspaceFiles(machineId, rootPath, isVisibleName, limit = 1200) {
+    const { rec } = this._getRawMachine(machineId);
+    const script = [
+      "set -eu",
+      `ROOT=${shQuote(rootPath)}`,
+      'test -d "$ROOT" && [ ! -L "$ROOT" ]',
+      'cd "$ROOT"',
+      "find . -maxdepth 6 \\( -name '.[!.]*' -o -name '..?*' -o -name node_modules -o -name target -o -name dist -o -name build -o -name __pycache__ -o -name vendor -o -name coverage \\) -prune -o \\( -type f -o -type d \\) ! -type l -print 2>/dev/null | head -n " +
+        Number(limit),
+    ].join("\n");
+    const res = await this._execRemoteScript(rec, script, { timeoutMs: 12_000 });
+    const files = [];
+    const folders = new Set();
+    for (const rawLine of res.stdout.split(/\r?\n/)) {
+      const clean = rawLine.trim().replace(/^\.\//, "");
+      if (!clean || clean === ".") continue;
+      const parts = clean.split("/");
+      if (
+        parts.length > 20 ||
+        (typeof isVisibleName === "function" && !parts.every(isVisibleName))
+      ) {
+        continue;
+      }
+      for (let i = 1; i < parts.length; i++) {
+        folders.add(parts.slice(0, i).join("/"));
+      }
+      files.push(clean);
+    }
+    return files.map((p) => ({
+      path: p,
+      name: p.slice(p.lastIndexOf("/") + 1),
+      folder: folders.has(p),
+    }));
+  }
+
+  async statRemoteWorkspaceEntry(machineId, rootPath, relPath) {
+    const { rec } = this._getRawMachine(machineId);
+    const fullPath = relPath
+      ? `${rootPath.replace(/\/+$/, "")}/${relPath}`
+      : rootPath.replace(/\/+$/, "");
+    const script = [
+      "set -eu",
+      `TARGET=${shQuote(fullPath)}`,
+      'if [ -L "$TARGET" ] || [ ! -e "$TARGET" ]; then printf "MISSING\\n"; exit 0; fi',
+      'if [ -d "$TARGET" ]; then printf "DIR\\n"; exit 0; fi',
+      'if [ -f "$TARGET" ]; then printf "FILE\\n"; exit 0; fi',
+      'printf "OTHER\\n"',
+    ].join("\n");
+    const res = await this._execRemoteScript(rec, script, { timeoutMs: 10_000 });
+    const kind = res.stdout.trim().split(/\r?\n/).at(-1) || "MISSING";
+    if (kind === "DIR") return "directory";
+    if (kind === "FILE") return "file";
+    return null;
+  }
+
   async readRemoteFileBytes(machineId, rootPath, relPath, maxBytes = 128 * 1024) {
     const { rec } = this._getRawMachine(machineId);
     const fullPath = `${rootPath.replace(/\/+$/, "")}/${relPath}`;

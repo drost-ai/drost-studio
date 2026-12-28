@@ -15,9 +15,53 @@ const sampleWorkspace = join(tempRoot, "dogfood-repo");
 await mkdir(fakeHome, { recursive: true });
 await mkdir(userDataDir, { recursive: true });
 await mkdir(sampleWorkspace, { recursive: true });
+await mkdir(join(sampleWorkspace, "docs"), { recursive: true });
+await mkdir(join(sampleWorkspace, "src"), { recursive: true });
 await writeFile(
   join(sampleWorkspace, "README.md"),
   "# Dogfooding Agent Core Rust\nWorkspace tools work end-to-end!\n",
+  "utf8",
+);
+await writeFile(
+  join(sampleWorkspace, "AGENTS.md"),
+  "# Workspace Agent Conventions\n\n- Keep every renderer surface strictly first-party and typed.\n",
+  "utf8",
+);
+await writeFile(
+  join(sampleWorkspace, "docs/architecture.md"),
+  [
+    "# DeepSeek Harness Architecture",
+    "",
+    "Read this before changing anything under `packages/`. It assumes you know Cordis; if you do not, start with the [primer](./primer.md).",
+    "",
+    "## Cordis",
+    "",
+    "Cordis is the framework under dsh: plugins contribute services, typed events, and reversible effects to a shared context.",
+    "",
+    "## Profiles and bundles",
+    "",
+    "A running `dsh` is a plugin tree composed at boot from ordered layers.",
+    "",
+    "A **profile** is a named composition stored in the Harness home. It lists the bundles it stacks and keeps the user's own `cordis.patch.yml`. `web`, `headless`, `sdk`, and `acp` ship as templates.",
+    "",
+    "Each declares itself in its own `package.json` under a `dsh` field.",
+  ].join("\n"),
+  "utf8",
+);
+await writeFile(
+  join(sampleWorkspace, "docs/primer.md"),
+  "# Cordis Primer\n\nPlugins register reversible effects on the shared context.\n",
+  "utf8",
+);
+await writeFile(
+  join(sampleWorkspace, "src/Controls.tsx"),
+  Array.from(
+    { length: 50 },
+    (_, idx) =>
+      idx + 1 === 42
+        ? "export function FormattedDraft() { return 'line-42-verified'; }"
+        : `// Controls line ${idx + 1}`,
+  ).join("\n") + "\n",
   "utf8",
 );
 const screens = await mkdtemp(
@@ -141,7 +185,7 @@ const server = createServer(async (req, res) => {
       "",
       "2. **Keep `packages/` and `desktop/` decoupled** across IPC:",
       "   - Renderer modules in `src/Controls.tsx:42` stay strictly inert.",
-      "   - See [architecture.md](docs/architecture.md) for protocol rules.",
+      "   - See [architecture.md](architecture.md) for protocol rules.",
       "",
       "3. **Zero secrets on remote VMs** via loopback `ssh -R` relay.",
       "",
@@ -445,6 +489,71 @@ try {
     path: `${screens}/studio-03a-coding-markdown-parity.png`,
     scale: "css",
   });
+
+  // Click bare-basename file chip `architecture.md` -> resolves to `docs/architecture.md` in T3-style File Preview Modal!
+  await p
+    .locator('.draft .md-file-chip[data-file-kind="md"]')
+    .filter({ hasText: "architecture.md" })
+    .click();
+  const fpDialog = p.locator("dialog.fp-dialog");
+  await fpDialog.waitFor();
+  await fpDialog
+    .getByRole("heading", { name: "DeepSeek Harness Architecture" })
+    .waitFor();
+  assert(
+    (await fpDialog.locator(".fp-breadcrumbs").innerText()).includes(
+      "architecture.md",
+    ),
+  );
+  await p.screenshot({
+    path: `${screens}/studio-03d-file-preview-modal.png`,
+    scale: "css",
+  });
+
+  // Click nested relative link `[primer](./primer.md)` inside rendered Markdown -> resolves `docs/primer.md`!
+  await fpDialog.getByRole("button", { name: "primer", exact: true }).click();
+  await fpDialog.getByRole("heading", { name: "Cordis Primer" }).waitFor();
+  await fpDialog.getByRole("button", { name: "Previous file" }).click();
+  await fpDialog
+    .getByRole("heading", { name: "DeepSeek Harness Architecture" })
+    .waitFor();
+
+  // Toggle `</>` raw source view and back to rendered Markdown
+  await fpDialog.getByRole("button", { name: "View raw source" }).click();
+  await fpDialog.locator('.fp-code-row[data-code-line="1"]').waitFor();
+  await fpDialog.getByRole("button", { name: "Render Markdown" }).click();
+  await fpDialog
+    .getByRole("heading", { name: "DeepSeek Harness Architecture" })
+    .waitFor();
+
+  // Click "Open in panel" -> modal closes and docked side-by-side File Panel opens!
+  await fpDialog.getByRole("button", { name: "Open in panel" }).click();
+  await fpDialog.waitFor({ state: "hidden" });
+  const fpDock = p.locator("aside.fp-dock");
+  await fpDock.waitFor();
+  await fpDock
+    .getByRole("heading", { name: "DeepSeek Harness Architecture" })
+    .waitFor();
+  await p.screenshot({
+    path: `${screens}/studio-03e-file-preview-panel.png`,
+    scale: "css",
+  });
+
+  // Click `src/Controls.tsx:42` chip -> opens modal directly at highlighted line 42!
+  await p
+    .locator('.draft .md-file-chip[data-file-kind="ts"]')
+    .filter({ hasText: "src/Controls.tsx:42" })
+    .click();
+  await fpDialog.waitFor();
+  const revealedLine = fpDialog.locator(
+    '.fp-code-row[data-code-line="42"][data-reveal="true"]',
+  );
+  await revealedLine.waitFor();
+  assert((await revealedLine.innerText()).includes("line-42-verified"));
+  await fpDialog.getByRole("button", { name: "Close file preview" }).click();
+  await fpDialog.waitFor({ state: "hidden" });
+  await fpDock.getByRole("button", { name: "Close file panel" }).click();
+  await fpDock.waitFor({ state: "hidden" });
 
   // Structured tool rows & reasoning auto-collapse into T3-style "Worked for Xs" summary + left-gutter TurnScrubber
   const workFoldBtn = p.locator(".work-fold-toggle").first();
