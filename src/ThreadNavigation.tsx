@@ -169,7 +169,7 @@ function findRanges(lane: HTMLElement, query: string) {
     while ((node = walker.nextNode())) {
       if (
         node.parentElement?.closest(
-          ".copy-text, .dc-actions, .byline, .perm-card-actions, .snippet .split",
+          ".copy-text, .dc-actions, .byline, .perm-card-actions, .snippet .split, .md-table-actions, [data-thread-find-ignore]",
         )
       )
         continue;

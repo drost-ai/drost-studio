@@ -102,14 +102,57 @@
   border-color: var(--line);
   color: var(--ink);
 }
-:root[data-studio-color="light"] .drost-chat .work-fold-toggle::after {
-  background: var(--line);
-}
 :root[data-studio-color="light"] .drost-chat .dc-latest > button {
   background: rgba(255, 255, 255, 0.92);
   border-color: var(--edge);
   color: var(--ink);
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+}
+:root[data-studio-color="light"] .answer.drost-md .snippet {
+  background: #f3f5f8;
+  border-color: var(--line);
+}
+:root[data-studio-color="light"] .answer.drost-md .snippet .snippet-head {
+  color: var(--muted);
+}
+:root[data-studio-color="light"] .answer.drost-md .snippet pre {
+  color: #1f2328;
+}
+:root[data-studio-color="light"] .answer.drost-md :not(pre) > code:not(.md-file-chip) {
+  background: rgba(15, 23, 42, 0.065);
+  color: var(--ink);
+}
+:root[data-studio-color="light"] .answer.drost-md thead th {
+  color: var(--ink);
+  border-bottom-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-studio-color="light"] .answer.drost-md tbody td {
+  color: var(--ink);
+  border-bottom-color: rgba(15, 23, 42, 0.09);
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-cm {
+  color: #6e7781;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-str {
+  color: #116329;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-var {
+  color: #953800;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-tag, .tok-kw-ctrl, .tok-del) {
+  color: #cf222e;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-kw, .tok-key, .tok-num, .tok-flag) {
+  color: #0550ae;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-fn {
+  color: #8250df;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-builtin {
+  color: #0a7b83;
+}
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-add {
+  color: #1a7f37;
 }
 :root[data-studio-color="light"] .session[aria-current] {
   background: var(--card);

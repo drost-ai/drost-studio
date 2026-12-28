@@ -1608,7 +1608,25 @@ export function Composer({
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
   const mounted = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = footerRef.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const sync = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) host.style.setProperty("--composer-height", `${h}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      host.style.removeProperty("--composer-height");
+    };
+  }, []);
   const activeRun = c.runs.find((r) => r.status === "running");
   const queueing = !!(activeRun || c.queue?.length || c.queuePaused);
   const locked = c.archived || c.readOnly;
@@ -1848,7 +1866,7 @@ export function Composer({
 
   if (locked)
     return (
-      <footer className="composer-wrap drost-compose">
+      <footer ref={footerRef} className="composer-wrap drost-compose">
         <div className="lane dc-locked">
           {c.archived
             ? "Archived · Restore this thread to continue."
@@ -1868,7 +1886,7 @@ export function Composer({
     );
 
   return (
-    <footer className="composer-wrap drost-compose">
+    <footer ref={footerRef} className="composer-wrap drost-compose">
       <div className="lane">
         <QueueList c={c} onQueue={onQueue} />
         {warning && (

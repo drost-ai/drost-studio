@@ -447,7 +447,7 @@ main {
   position: relative;
 }
 .stage main:has(> .composer-wrap) > .timeline {
-  padding-bottom: 140px;
+  padding-bottom: calc(var(--composer-height, 134px) + 18px);
   -webkit-mask-image:
     linear-gradient(
       to bottom,

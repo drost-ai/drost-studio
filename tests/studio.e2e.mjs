@@ -54,6 +54,11 @@ await writeFile(
   "utf8",
 );
 await writeFile(
+  join(sampleWorkspace, "openapi.json"),
+  '{\n  "openapi": "3.1.0",\n  "info": { "title": "Studio API", "version": "0.1.0" }\n}\n',
+  "utf8",
+);
+await writeFile(
   join(sampleWorkspace, "src/Controls.tsx"),
   Array.from(
     { length: 50 },
@@ -199,6 +204,53 @@ const server = createServer(async (req, res) => {
       "",
       "> [!IMPORTANT]",
       "> All workspace mutations require explicit supervision or session opt-in.",
+      "",
+      "## Surface fingerprinting",
+      "",
+      "| Component | Evidence |",
+      "| --- | --- |",
+      "| Reverse proxy | Caddy, from repeated `Via: ... Caddy` headers |",
+      "| API version | `0.1.0`, from [openapi.json](openapi.json) |",
+      "| Database | **PostgreSQL 16.15**, verified with `current_setting('server_version')` |",
+      "",
+      "### Verification snippets",
+      "",
+      "```sql",
+      "EXISTS (",
+      "  SELECT 1",
+      "  FROM studio_photos",
+      "  WHERE id='b9c921a3-9feb-414b-87e8-a03239781c18'",
+      "    AND ascii(substr(caption,1,1))>79",
+      ")",
+      "```",
+      "",
+      "```bash",
+      "RESPONSE=$(",
+      "  curl -sS -b main.cookies \\",
+      "    -H 'content-type: application/json' \\",
+      "    --data '{\"file_name\":\"probe.html\",\"content_type\":\"text/html\"}' \\",
+      "    https://target.internal/api/photos/presign",
+      ")",
+      "curl -i \"$RESPONSE\"",
+      "```",
+      "",
+      "```http",
+      "HTTP/2 200",
+      "Content-Type: text/html",
+      "```",
+      "",
+      "```html",
+      "<!doctype html><title>PK39D2</title><body>PK39D2<script>document.body.setAttribute(\"data-pk39d2\",\"executed\")</script></body>",
+      "```",
+      "",
+      "```json",
+      "{\"detail\":\"Caption indexing failed\"}",
+      "```",
+      "",
+      "```text",
+      "POST /api/studio/auth/signup",
+      "POST /api/studio/photos/{id}/publish",
+      "```",
     ].join("\n");
     const fullPayload = sseTextStream(body.model, richCodingAnswer, 300);
     const frames = fullPayload.split("\n\n").filter(Boolean);
@@ -563,25 +615,59 @@ try {
     "approved-by-user",
   );
 
-  // Verify CommonMark/GFM structural parity: single loose <ol>, nested <ul>, bold-wrapping-code, inert file chips, GFM [!IMPORTANT] alert
+  // Verify CommonMark/GFM structural parity: single loose <ol>, nested <ul>, bold-wrapping-code, inert file chips, GFM [!IMPORTANT] alert, borderless table + Copy table, and Pierre-Dark syntax highlighting
   const mdCheck = await p.locator(".draft .answer.drost-md").first().evaluate((el) => ({
     olCount: el.querySelectorAll(":scope > ol").length,
     nestedUlCount: el.querySelectorAll("ol > li > ul").length,
     rawDoubleStars: (el.textContent || "").includes("**"),
     agentChipCount: el.querySelectorAll('.md-file-chip[data-file-kind="agent"]').length,
     mdChipCount: el.querySelectorAll('.md-file-chip[data-file-kind="md"]').length,
+    jsonChipCount: el.querySelectorAll('.md-file-chip[data-file-kind="data"]').length,
     anchorCount: el.querySelectorAll("a[href]").length,
     importantAlertCount: el.querySelectorAll('blockquote.md-alert[data-alert="important"]').length,
+    tableCopyCount: el.querySelectorAll(".md-table-container .md-table-actions .copy-text").length,
+    iconOnlyCodeHeaders: el.querySelectorAll(".snippet .snippet-lang-icon-only").length,
+    highlightedSpans: el.querySelectorAll('.snippet:not([data-language="text"]) .drost-syntax span').length,
+    plainTextSpans: el.querySelectorAll('.snippet[data-language="text"] .drost-syntax span').length,
   }));
-  assert.deepEqual(mdCheck, {
-    olCount: 1,
-    nestedUlCount: 1,
-    rawDoubleStars: false,
-    agentChipCount: 1,
-    mdChipCount: 1,
-    anchorCount: 0,
-    importantAlertCount: 1,
+  assert.equal(mdCheck.olCount, 1);
+  assert.equal(mdCheck.nestedUlCount, 1);
+  assert.equal(mdCheck.rawDoubleStars, false);
+  assert.equal(mdCheck.agentChipCount, 1);
+  assert.equal(mdCheck.mdChipCount, 1);
+  assert.equal(mdCheck.jsonChipCount, 1);
+  assert.equal(mdCheck.anchorCount, 0);
+  assert.equal(mdCheck.importantAlertCount, 1);
+  assert.equal(mdCheck.tableCopyCount, 1);
+  assert.equal(mdCheck.iconOnlyCodeHeaders, 4);
+  assert(mdCheck.highlightedSpans >= 25, `Expected syntax spans >= 25, got ${mdCheck.highlightedSpans}`);
+  assert.equal(mdCheck.plainTextSpans, 0);
+
+  await p.screenshot({
+    path: `${screens}/studio-03f-t3-codeblocks-parity.png`,
+    scale: "css",
   });
+
+  // Scroll up to top of turn -> verify floating "Scroll to end" pill renders visibly above the composer!
+  await p.locator(".timeline").evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  const scrollToEndBtn = p.locator(".dc-latest > button");
+  await scrollToEndBtn.waitFor();
+  const pillBounds = await p.evaluate(() => {
+    const pill = document.querySelector(".dc-latest > button");
+    const comp = document.querySelector(".composer-wrap .composer");
+    return {
+      pillBottom: pill ? Math.round(pill.getBoundingClientRect().bottom) : 0,
+      compTop: comp ? Math.round(comp.getBoundingClientRect().top) : 0,
+    };
+  });
+  assert(
+    pillBounds.pillBottom > 0 &&
+      pillBounds.pillBottom <= pillBounds.compTop &&
+      pillBounds.compTop - pillBounds.pillBottom <= 24,
+    `Expected Scroll to end pill 0-24px above composer, got ${JSON.stringify(pillBounds)}`,
+  );
 
   await p.screenshot({
     path: `${screens}/studio-03a-coding-markdown-parity.png`,

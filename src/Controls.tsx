@@ -12,6 +12,9 @@ import {
   Check,
   Copy,
   ChevronDown,
+  ChevronRight,
+  Code2,
+  Eye,
   Info,
   Lightbulb,
   AlertTriangle,
@@ -29,6 +32,13 @@ import {
   type FileChipKind,
   type FileLinkContextValue,
 } from "./FileLinkContext";
+import {
+  highlightCodeBlock,
+  LanguageBadgeIcon,
+  parseFenceInfo,
+  resolveIconTokenForPath,
+  type IconTokenId,
+} from "./syntax";
 
 export function IconButton({
   icon: Icon,
@@ -375,7 +385,19 @@ export function classifyFileChip(
   return "file";
 }
 
-export function FileChipIcon({ kind }: { kind: FileChipKind }) {
+export function FileChipIcon({
+  kind,
+  pathHint,
+}: {
+  kind: FileChipKind;
+  pathHint?: string;
+}) {
+  const specific: IconTokenId | null = pathHint
+    ? resolveIconTokenForPath(pathHint)
+    : null;
+  if (specific && specific !== "markdown" && specific !== "agent") {
+    return <LanguageBadgeIcon token={specific} />;
+  }
   if (kind === "md") {
     return (
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -403,25 +425,7 @@ export function FileChipIcon({ kind }: { kind: FileChipKind }) {
     );
   }
   if (kind === "ts" || kind === "js") {
-    return (
-      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect
-          x="2"
-          y="2"
-          width="12"
-          height="12"
-          rx="2.6"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M5.5 6.4h5M8 6.4v4.6"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
+    return <LanguageBadgeIcon token={kind} />;
   }
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -462,7 +466,11 @@ function renderCodeToken(
 ): ReactNode {
   const fileKind = classifyFileChip(code, false);
   if (!fileKind) {
-    return <code key={key}>{code}</code>;
+    return (
+      <code key={key} data-inline-code="">
+        {code}
+      </code>
+    );
   }
   const isChip = hasExplicitFileLinkShape(code);
   if (!isChip) {
@@ -472,6 +480,7 @@ function renderCodeToken(
           key={key}
           role="button"
           tabIndex={0}
+          data-inline-code=""
           className="md-code-file is-clickable"
           data-file-target={code}
           title={`Open ${code}`}
@@ -487,7 +496,11 @@ function renderCodeToken(
         </code>
       );
     }
-    return <code key={key}>{code}</code>;
+    return (
+      <code key={key} data-inline-code="">
+        {code}
+      </code>
+    );
   }
   if (fileCtx?.enabled) {
     return (
@@ -500,14 +513,14 @@ function renderCodeToken(
         title={`Open ${code}`}
         onClick={(e) => triggerFileOpen(e, fileCtx, code)}
       >
-        <FileChipIcon kind={fileKind} />
+        <FileChipIcon kind={fileKind} pathHint={code} />
         <span className="md-file-chip-label">{code}</span>
       </button>
     );
   }
   return (
     <code key={key} className="md-file-chip" data-file-kind={fileKind}>
-      <FileChipIcon kind={fileKind} />
+      <FileChipIcon kind={fileKind} pathHint={code} />
       {code}
     </code>
   );
@@ -670,7 +683,7 @@ function parseInlineMasked(
       });
       if (/^https?:\/\//i.test(linkTarget)) {
         nodes.push(
-          <span key={k}>
+          <span key={k} className="md-doc-link md-ext-link" title={linkTarget}>
             {parseInlineMasked(
               linkLabel,
               codes,
@@ -678,8 +691,7 @@ function parseInlineMasked(
               fileCtx,
               depth + 1,
               k,
-            )}{" "}
-            <bdi className="md-url">({linkTarget})</bdi>
+            )}
           </span>,
         );
       } else if (linkTarget.startsWith("#") && linkTarget.length > 1) {
@@ -727,6 +739,7 @@ function parseInlineMasked(
         const renderAsChip =
           fileKind !== null && isFileChipLabel(cleanLabel, linkTarget);
         if (renderAsChip && fileKind) {
+          const hint = linkTarget || cleanLabel;
           nodes.push(
             fileCtx?.enabled ? (
               <button
@@ -738,12 +751,12 @@ function parseInlineMasked(
                 title={`Open ${linkTarget}`}
                 onClick={(e) => triggerFileOpen(e, fileCtx, linkTarget)}
               >
-                <FileChipIcon kind={fileKind} />
+                <FileChipIcon kind={fileKind} pathHint={hint} />
                 <span className="md-file-chip-label">{cleanLabel}</span>
               </button>
             ) : (
               <span key={k} className="md-file-chip" data-file-kind={fileKind}>
-                <FileChipIcon kind={fileKind} />
+                <FileChipIcon kind={fileKind} pathHint={hint} />
                 {cleanLabel}
               </span>
             ),
@@ -771,7 +784,10 @@ function parseInlineMasked(
         } else if (fileKind) {
           nodes.push(
             <span key={k} className="md-file-chip" data-file-kind={fileKind}>
-              <FileChipIcon kind={fileKind} />
+              <FileChipIcon
+                kind={fileKind}
+                pathHint={linkTarget || cleanLabel}
+              />
               {cleanLabel}
             </span>,
           );
@@ -824,58 +840,173 @@ function inline(
   return parseInlineMasked(masked, codes, onClickRef, fileCtx, 0, "m");
 }
 
-function langChipKind(lang: string): FileChipKind | null {
-  const l = lang.trim().toLowerCase().split(/\s+/)[0] || "";
-  if (l === "ts" || l === "tsx" || l === "typescript") return "ts";
-  if (
-    l === "js" ||
-    l === "jsx" ||
-    l === "mjs" ||
-    l === "cjs" ||
-    l === "javascript"
-  )
-    return "js";
-  if (l === "md" || l === "mdx" || l === "markdown") return "md";
-  if (l === "rs" || l === "rust" || l === "toml") return "rs";
-  if (l === "css" || l === "scss" || l === "html") return "css";
-  if (l === "json" || l === "yaml" || l === "yml" || l === "sql") return "data";
-  return null;
+function Snippet({
+  lang,
+  code,
+  streaming = false,
+}: {
+  lang: string;
+  code: string;
+  streaming?: boolean;
+}) {
+  const [wrap, setWrap] = useState(true);
+  const [previewMd, setPreviewMd] = useState(false);
+  const meta = parseFenceInfo(lang);
+  const canPreviewMd = !streaming && meta.grammar === "markdown";
+  const showRenderedMd = canPreviewMd && previewMd;
+
+  return (
+    <div
+      className="snippet"
+      data-language={meta.displayLanguage}
+      data-wrap={wrap ? "true" : "false"}
+    >
+      <div className="split snippet-head" data-thread-find-ignore="">
+        {meta.fenceTitle ? (
+          <span className="snippet-lang truncate" title={meta.fenceTitle}>
+            {meta.iconToken && (
+              <LanguageBadgeIcon
+                token={meta.iconToken}
+                className="snippet-badge-icon"
+              />
+            )}
+            <span className="truncate">{meta.fenceTitle}</span>
+          </span>
+        ) : meta.iconToken ? (
+          <span
+            className="snippet-lang snippet-lang-icon-only"
+            title={meta.displayLanguage}
+            aria-label={`Language: ${meta.displayLanguage}`}
+          >
+            <LanguageBadgeIcon
+              token={meta.iconToken}
+              className="snippet-badge-icon"
+            />
+          </span>
+        ) : (
+          <span className="snippet-lang truncate">
+            <span>{meta.displayLanguage}</span>
+          </span>
+        )}
+        <span className="grow" />
+        <span className="snippet-actions" role="toolbar" aria-label="Code block actions">
+          {canPreviewMd && (
+            <button
+              type="button"
+              className="snippet-icon-btn"
+              aria-pressed={showRenderedMd}
+              aria-label={
+                showRenderedMd ? "Show markdown source" : "Show rendered markdown"
+              }
+              title={
+                showRenderedMd ? "Show markdown source" : "Show rendered markdown"
+              }
+              onClick={() => setPreviewMd((v) => !v)}
+            >
+              {showRenderedMd ? <Code2 size={12.5} /> : <Eye size={12.5} />}
+            </button>
+          )}
+          {!showRenderedMd && (
+            <button
+              type="button"
+              className="snippet-icon-btn"
+              aria-pressed={wrap}
+              aria-label={wrap ? "Disable line wrap" : "Wrap lines"}
+              title={wrap ? "Disable line wrap" : "Wrap lines"}
+              onClick={() => setWrap(!wrap)}
+            >
+              <WrapText size={12.5} />
+            </button>
+          )}
+          <CopyText label="Copy code" text={code} />
+        </span>
+      </div>
+      {showRenderedMd ? (
+        <div className="snippet-md-preview">
+          <FormattedDraft text={code} />
+        </div>
+      ) : (
+        <pre className={wrap ? "md-wrap" : undefined}>
+          <code className="drost-syntax">
+            {highlightCodeBlock(code, meta.grammar)}
+          </code>
+        </pre>
+      )}
+    </div>
+  );
 }
 
-function Snippet({ lang, code }: { lang: string; code: string }) {
-  const [wrap, setWrap] = useState(true);
-  const cleanLang =
-    lang
-      .trim()
-      .split(/\s+/)[0]
-      ?.replace(/^language-/, "") || "";
-  const chipKind = langChipKind(cleanLang) || classifyFileChip(cleanLang, false);
+function serializeMarkdownTable(
+  headers: string[],
+  alignments: TableAlign[],
+  rows: string[][],
+): string {
+  const esc = (s: string) => s.replace(/\|/g, "\\|").replace(/\n+/g, " ").trim();
+  const headLine = `| ${headers.map(esc).join(" | ")} |`;
+  const sepLine = `| ${headers
+    .map((_, idx) => {
+      const a = alignments[idx];
+      if (a === "center") return ":---:";
+      if (a === "right") return "---:";
+      if (a === "left") return ":---";
+      return "---";
+    })
+    .join(" | ")} |`;
+  const bodyLines = rows.map(
+    (r) => `| ${headers.map((_, idx) => esc(r[idx] ?? "")).join(" | ")} |`,
+  );
+  return [headLine, sepLine, ...bodyLines].join("\n");
+}
+
+function MarkdownTableBlock({
+  headers,
+  alignments,
+  rows,
+  children,
+}: {
+  headers: string[];
+  alignments: TableAlign[];
+  rows: string[][];
+  children: ReactNode;
+}) {
+  const mdText = serializeMarkdownTable(headers, alignments, rows);
   return (
-    <div className="snippet">
-      <div className="split">
-        <span
-          className="snippet-lang truncate"
-          data-file-kind={chipKind || undefined}
-        >
-          {chipKind && <FileChipIcon kind={chipKind} />}
-          <span>{cleanLang || "text"}</span>
-        </span>
-        <span className="grow" />
-        <button
-          type="button"
-          className="snippet-icon-btn"
-          aria-pressed={wrap}
-          aria-label={wrap ? "Unwrap" : "Wrap"}
-          title={wrap ? "Disable line wrap" : "Wrap lines"}
-          onClick={() => setWrap(!wrap)}
-        >
-          <WrapText size={13} />
-        </button>
-        <CopyText label="Copy code" text={code} />
+    <div className="md-table-container">
+      <div className="md-table">
+        <table>{children}</table>
       </div>
-      <pre className={wrap ? "md-wrap" : undefined}>
-        <code>{code}</code>
-      </pre>
+      <div className="md-table-actions" data-thread-find-ignore="">
+        <CopyText label="Copy table" text={mdText} />
+      </div>
+    </div>
+  );
+}
+
+function MarkdownDetailsBlock({
+  defaultOpen = false,
+  summary,
+  children,
+}: {
+  defaultOpen?: boolean;
+  summary: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="md-details" data-open={open ? "true" : "false"}>
+      <button
+        type="button"
+        className="md-details-summary"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <ChevronRight
+          size={15}
+          className={`md-details-chevron ${open ? "rotated" : ""}`}
+        />
+        <span>{summary}</span>
+      </button>
+      {open && <div className="md-details-body">{children}</div>}
     </div>
   );
 }
@@ -885,6 +1016,8 @@ const headingRe = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+\s*)?$/;
 const listItemRe = /^(\s*)([-+*]|(\d{1,9})[.)])\s+(.*)$/;
 const quoteRe = /^ {0,3}> ?(.*)$/;
 const ruleRe = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})\s*$/;
+const detailsOpenRe = /^ {0,3}<details(\s+open)?\s*>\s*(.*)$/i;
+const detailsCloseRe = /^ {0,3}<\/details>\s*$/i;
 const alertHeadRe = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i;
 
 const ALERT_META: Record<
@@ -994,6 +1127,7 @@ function startsStandaloneBlock(lines: string[], i: number): boolean {
     headingRe.test(line) ||
     ruleRe.test(line) ||
     quoteRe.test(line) ||
+    detailsOpenRe.test(line) ||
     isTableAt(lines, i)
   );
 }
@@ -1026,6 +1160,7 @@ function parseBlocks(
       const start = i;
       const fenceChar = marker[1][0];
       const fenceLen = marker[1].length;
+      let closedFence = false;
       while (i < lines.length) {
         const close = lines[i].match(fenceRe);
         if (
@@ -1034,6 +1169,7 @@ function parseBlocks(
           close[1].length >= fenceLen &&
           !close[2].trim()
         ) {
+          closedFence = true;
           break;
         }
         i++;
@@ -1043,9 +1179,58 @@ function parseBlocks(
           key={key}
           lang={marker[2].trim()}
           code={lines.slice(start, i).join("\n")}
+          streaming={streaming && !closedFence}
         />,
       );
       if (i < lines.length) i++;
+    } else if (detailsOpenRe.test(line) && depth < 6) {
+      const dm = line.match(detailsOpenRe)!;
+      const defaultOpen = Boolean(dm[1]);
+      const innerLines: string[] = [];
+      if (dm[2]?.trim()) innerLines.push(dm[2].trim());
+      i++;
+      let depthDetails = 1;
+      while (i < lines.length) {
+        if (detailsOpenRe.test(lines[i])) depthDetails++;
+        else if (detailsCloseRe.test(lines[i])) {
+          depthDetails--;
+          if (depthDetails === 0) {
+            i++;
+            break;
+          }
+        }
+        innerLines.push(lines[i]);
+        i++;
+      }
+      let summaryText = "Details";
+      const bodyLines: string[] = [];
+      let consumedSummary = false;
+      for (const il of innerLines) {
+        if (!consumedSummary) {
+          const sm = il.match(/^\s*<summary>\s*(.*?)\s*<\/summary>\s*$/i);
+          if (sm) {
+            summaryText = sm[1] || "Details";
+            consumedSummary = true;
+            continue;
+          }
+        }
+        bodyLines.push(il);
+      }
+      nodes.push(
+        <MarkdownDetailsBlock
+          key={key}
+          defaultOpen={defaultOpen}
+          summary={format(summaryText, false)}
+        >
+          {parseBlocks(
+            bodyLines,
+            onClickRef,
+            fileCtx,
+            streaming && i >= lines.length,
+            depth + 1,
+          )}
+        </MarkdownDetailsBlock>,
+      );
     } else if (title) {
       i++;
       const Tag = `h${title[1].length}` as
@@ -1287,45 +1472,48 @@ function parseBlocks(
         rows.push(splitTableCells(lines[i++]));
       }
       nodes.push(
-        <div className="md-table" key={key}>
-          <table>
-            <thead>
-              <tr>
-                {headers.map((v, j) => (
-                  <th
-                    key={j}
+        <MarkdownTableBlock
+          key={key}
+          headers={headers}
+          alignments={alignments}
+          rows={rows}
+        >
+          <thead>
+            <tr>
+              {headers.map((v, j) => (
+                <th
+                  key={j}
+                  style={
+                    alignments[j] ? { textAlign: alignments[j] } : undefined
+                  }
+                >
+                  {format(v, false)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, j) => (
+              <tr key={j}>
+                {headers.map((_, k) => (
+                  <td
+                    key={k}
                     style={
-                      alignments[j] ? { textAlign: alignments[j] } : undefined
+                      alignments[k] ? { textAlign: alignments[k] } : undefined
                     }
                   >
-                    {format(v, false)}
-                  </th>
+                    {format(
+                      row[k] ?? "",
+                      i >= lines.length &&
+                        j === rows.length - 1 &&
+                        k === headers.length - 1,
+                    )}
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, j) => (
-                <tr key={j}>
-                  {headers.map((_, k) => (
-                    <td
-                      key={k}
-                      style={
-                        alignments[k] ? { textAlign: alignments[k] } : undefined
-                      }
-                    >
-                      {format(
-                        row[k] ?? "",
-                        i >= lines.length &&
-                          j === rows.length - 1 &&
-                          k === headers.length - 1,
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
+            ))}
+          </tbody>
+        </MarkdownTableBlock>,
       );
     } else {
       i++;
@@ -1347,6 +1535,13 @@ function parseBlocks(
   return nodes;
 }
 
+function selectInlineCodeOnDoubleClick(e: ReactMouseEvent<HTMLElement>) {
+  const code = (e.target as Element | null)?.closest?.("code[data-inline-code]");
+  if (code) {
+    e.currentTarget.ownerDocument.getSelection()?.selectAllChildren(code);
+  }
+}
+
 export function FormattedDraft({
   text,
   streaming = false,
@@ -1355,7 +1550,10 @@ export function FormattedDraft({
   const fileCtx = useContext(FileLinkContext);
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   return (
-    <div className="answer drost-md">
+    <div
+      className="answer drost-md"
+      onDoubleClick={selectInlineCodeOnDoubleClick}
+    >
       {parseBlocks(lines, onClickRef, fileCtx, streaming, 0)}
     </div>
   );
