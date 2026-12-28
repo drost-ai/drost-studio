@@ -1783,7 +1783,14 @@ export function Sidebar({
               className="nav-section"
               data-project={project || undefined}
             >
-              {(key !== "Active" || hidden || sectionKeys.length > 1) && (
+              {(key !== "Active" ||
+                hidden ||
+                sectionKeys.some(
+                  (k) =>
+                    k === "Pinned" ||
+                    k.startsWith("group:") ||
+                    k.startsWith("project:"),
+                )) && (
                 <button
                   type="button"
                   className="group"

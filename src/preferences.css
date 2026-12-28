@@ -133,23 +133,20 @@
 :root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-cm {
   color: #6e7781;
 }
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-str {
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-str, .tok-attr, .tok-esc) {
   color: #116329;
 }
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-var {
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-var, .tok-self, .tok-const) {
   color: #953800;
 }
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-tag, .tok-kw-ctrl, .tok-del) {
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-tag, .tok-kw, .tok-del) {
   color: #cf222e;
 }
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-kw, .tok-key, .tok-num, .tok-flag) {
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-op, .tok-num) {
   color: #0550ae;
 }
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-fn {
+:root[data-studio-color="light"] .answer.drost-md .drost-syntax :is(.tok-fn, .tok-type) {
   color: #8250df;
-}
-:root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-builtin {
-  color: #0a7b83;
 }
 :root[data-studio-color="light"] .answer.drost-md .drost-syntax .tok-add {
   color: #1a7f37;

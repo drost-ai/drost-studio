@@ -191,11 +191,13 @@
   max-height: calc(100% - 24px);
   margin: 0;
   border-radius: 16px;
-  border: 1px solid oklch(25% 0.011 260);
-  background: color-mix(in oklab, oklch(16% 0.008 260) 92%, oklch(13% 0.005 260));
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
-  box-shadow: 0 18px 42px -20px rgb(0 0 0 / 82%);
+  border: 1px solid color-mix(in srgb, #ffffff 8%, transparent);
+  background: color-mix(in oklab, oklch(17.5% 0.008 260) 90%, oklch(13% 0.005 260));
+  backdrop-filter: blur(18px) saturate(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 4%),
+    0 18px 42px -20px rgb(0 0 0 / 82%);
   overflow: hidden;
 }
 .setup-env-card {

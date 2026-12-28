@@ -756,26 +756,23 @@
 }
 .answer.drost-md strong,
 .answer.drost-md b {
-  font-weight: 660;
-  color: #f6f8fb;
+  font-weight: 700;
+  color: oklch(96% 0.003 260);
 }
 .answer.drost-md :is(h1, h2, h3, h4, h5, h6) {
-  font: 630 1rem/1.3 var(--sans);
-  letter-spacing: -0.014em;
-  color: #f5f7fa;
+  font: 600 1rem/1.3 var(--sans);
+  letter-spacing: -0.012em;
+  color: oklch(96% 0.003 260);
   margin: 1.25rem 0 0.5rem;
 }
 .answer.drost-md h1 {
-  font-size: 1.28rem;
-  font-weight: 650;
+  font-size: 1.25rem;
 }
 .answer.drost-md h2 {
-  font-size: 1.135rem;
-  font-weight: 640;
+  font-size: 1.125rem;
 }
 .answer.drost-md h3 {
   font-size: 1rem;
-  font-weight: 620;
 }
 .answer.drost-md :is(h4, h5, h6) {
   font-size: 0.875rem;
@@ -856,14 +853,14 @@
   font-size: 0.94em;
 }
 .answer.drost-md :not(pre) > code:not(.md-file-chip) {
-  font: 460 0.85em/1.38 var(--mono);
-  padding: 0.11em 0.36em;
-  background: rgba(255, 255, 255, 0.088);
+  font: 450 0.85em/1.38 var(--mono);
+  padding: 0.1em 0.35em;
+  background: color-mix(in srgb, oklch(96% 0.003 260) 10%, transparent);
   border: 1px solid transparent;
-  border-radius: 0.28rem;
+  border-radius: 0.25rem;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  color: #eef1f7;
+  color: oklch(96% 0.003 260);
   white-space: pre-wrap;
 }
 .answer.drost-md :is(code.md-file-chip, span.md-file-chip, button.md-file-chip) {
@@ -930,7 +927,7 @@
   border-radius: 3px;
   background: transparent;
   font: inherit;
-  color: #4daafc;
+  color: oklch(78% 0.16 195);
   text-decoration: none;
   transition: color 0.14s ease;
   user-select: text;
@@ -940,17 +937,17 @@
 }
 .answer.drost-md :is(button.md-doc-link.is-clickable, span.md-ext-link):hover {
   background: transparent;
-  color: #70bdff;
+  color: oklch(84% 0.15 195);
   background-image: radial-gradient(circle, currentColor 0.75px, transparent 1px);
   background-position: left bottom;
   background-repeat: repeat-x;
   background-size: 4px 2px;
 }
 .answer.drost-md .snippet {
-  margin-block: 0.68rem;
-  background: oklch(16.8% 0.008 260);
-  border: 1px solid rgba(255, 255, 255, 0.036);
-  border-radius: 9px;
+  margin-block: 0.65rem;
+  background: color-mix(in srgb, oklch(34% 0.015 260) 32%, transparent);
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
   overflow: clip;
   line-height: 1.5;
 }
@@ -958,9 +955,9 @@
   padding: 6px 6px 0 12px;
   background: transparent;
   border-bottom: 0;
-  color: rgba(242, 244, 248, 0.68);
+  color: color-mix(in srgb, oklch(96% 0.003 260) 72%, transparent);
   gap: 6px;
-  font: 11.5px var(--mono);
+  font: 11px var(--mono);
   user-select: none;
 }
 .answer.drost-md .snippet .snippet-lang {
@@ -1009,52 +1006,66 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  padding: 7px 14px 13px 13px;
-  font: 13px/1.58 var(--mono);
+  padding: 8px 14px 13px 13px;
+  font: 13px/1.56 var(--mono);
   letter-spacing: 0;
-  color: #e4e7ee;
+  color: #fafafa;
 }
 .answer.drost-md .snippet-md-preview {
   padding: 8px 14px 13px;
 }
 
-/* Pierre-Dark multi-language syntax palette matching T3 code blocks */
+/* Official Pierre-Dark syntax palette (verbatim from T3 / @pierre/diffs) */
 .answer.drost-md .drost-syntax .tok-cm {
-  color: #6e7686;
-  font-style: italic;
+  color: #737373;
 }
 .answer.drost-md .drost-syntax .tok-str {
-  color: #66d47e;
+  color: #5ecc71;
+}
+.answer.drost-md .drost-syntax .tok-esc {
+  color: #61d5c0;
+}
+.answer.drost-md .drost-syntax .tok-num {
+  color: #68cdf2;
+}
+.answer.drost-md .drost-syntax .tok-const {
+  color: #ffd452;
+}
+.answer.drost-md .drost-syntax .tok-kw {
+  color: #ff678d;
+}
+.answer.drost-md .drost-syntax .tok-op {
+  color: #08c0ef;
+}
+.answer.drost-md .drost-syntax .tok-fn {
+  color: #9d6afb;
+}
+.answer.drost-md .drost-syntax .tok-type {
+  color: #d568ea;
 }
 .answer.drost-md .drost-syntax .tok-var {
   color: #ffa359;
 }
-.answer.drost-md .drost-syntax .tok-tag,
-.answer.drost-md .drost-syntax .tok-kw-ctrl {
-  color: #ff7b72;
+.answer.drost-md .drost-syntax .tok-tag {
+  color: #ff855e;
 }
-.answer.drost-md .drost-syntax .tok-kw,
-.answer.drost-md .drost-syntax .tok-key,
-.answer.drost-md .drost-syntax .tok-num {
-  color: #6cb6ff;
+.answer.drost-md .drost-syntax .tok-attr {
+  color: #60d199;
 }
-.answer.drost-md .drost-syntax .tok-flag {
-  color: #8cc6ff;
+.answer.drost-md .drost-syntax .tok-self {
+  color: #ffab16;
 }
-.answer.drost-md .drost-syntax .tok-fn {
-  color: #c39bff;
-}
-.answer.drost-md .drost-syntax .tok-builtin {
-  color: #5fd4e6;
+.answer.drost-md .drost-syntax .tok-param {
+  color: #a3a3a3;
 }
 .answer.drost-md .drost-syntax .tok-punct {
-  color: #969eae;
+  color: #636363;
 }
 .answer.drost-md .drost-syntax .tok-add {
-  color: #5ecc71;
+  color: #07c480;
 }
 .answer.drost-md .drost-syntax .tok-del {
-  color: #ff7b72;
+  color: #ff2e3f;
 }
 .answer.drost-md
   .snippet:is(
@@ -1064,7 +1075,7 @@
     [data-language="plaintext"]
   )
   pre {
-  color: #e4e7ee;
+  color: oklch(96% 0.003 260);
 }
 .drost-chat .cite-pill {
   font-size: 0.82em;
@@ -1124,15 +1135,15 @@
   padding-inline-end: 0.4em;
 }
 .answer.drost-md thead th {
-  color: #f4f6fa;
-  font-weight: 620;
+  color: oklch(96% 0.003 260);
+  font-weight: 600;
   padding-block: 0.55rem;
   background: transparent;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 1px solid color-mix(in srgb, oklch(27% 0.012 260) 60%, transparent);
 }
 .answer.drost-md tbody td {
-  color: rgba(242, 244, 248, 0.88);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.068);
+  color: color-mix(in srgb, oklch(96% 0.003 260) 90%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, oklch(27% 0.012 260) 60%, transparent);
 }
 .answer.drost-md .md-table-actions {
   display: flex;
@@ -1295,11 +1306,11 @@
 }
 .drost-compose .composer {
   position: relative;
-  background: color-mix(in oklab, oklch(19% 0.01 260) 94%, oklch(13% 0.005 260));
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  background: color-mix(in oklab, oklch(19% 0.01 260) 92%, oklch(13% 0.005 260));
+  backdrop-filter: blur(18px) saturate(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
   border-radius: 16px;
-  border: 1px solid oklch(27% 0.012 260);
+  border: 1px solid color-mix(in srgb, #ffffff 8.5%, transparent);
   box-shadow: 0 14px 32px -18px rgb(0 0 0 / 75%);
   transition:
     border-color 0.14s,

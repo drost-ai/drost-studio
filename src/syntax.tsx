@@ -555,15 +555,18 @@ export function LanguageBadgeIcon({
 type SpanClass =
   | "tok-cm"
   | "tok-str"
+  | "tok-esc"
+  | "tok-num"
+  | "tok-const"
+  | "tok-kw"
+  | "tok-op"
+  | "tok-fn"
+  | "tok-type"
   | "tok-var"
   | "tok-tag"
-  | "tok-kw"
-  | "tok-kw-ctrl"
-  | "tok-flag"
-  | "tok-fn"
-  | "tok-builtin"
-  | "tok-num"
-  | "tok-key"
+  | "tok-attr"
+  | "tok-self"
+  | "tok-param"
   | "tok-punct"
   | "tok-add"
   | "tok-del"
@@ -681,24 +684,26 @@ function tokenizeBashDoubleQuoted(
   start: number,
   out: TokenPiece[],
 ): number {
-  pushPiece(out, "tok-str", '"');
+  pushPiece(out, "tok-var", '"');
   let i = start + 1;
   while (i < src.length) {
     const ch = src[i];
     if (ch === "\\" && i + 1 < src.length) {
-      pushPiece(out, "tok-str", src.slice(i, i + 2));
+      pushPiece(out, "tok-esc", src.slice(i, i + 2));
       i += 2;
       continue;
     }
     if (ch === '"') {
-      pushPiece(out, "tok-str", '"');
+      pushPiece(out, "tok-var", '"');
       return i + 1;
     }
     if (ch === "$") {
       if (src[i + 1] === "{") {
         const close = src.indexOf("}", i + 2);
         if (close > i) {
-          pushPiece(out, "tok-var", src.slice(i, close + 1));
+          pushPiece(out, "tok-kw", "${");
+          pushPiece(out, "tok-var", src.slice(i + 2, close));
+          pushPiece(out, "tok-kw", "}");
           i = close + 1;
           continue;
         }
@@ -710,7 +715,7 @@ function tokenizeBashDoubleQuoted(
         continue;
       }
     }
-    pushPiece(out, "tok-str", ch);
+    pushPiece(out, "tok-var", ch);
     i++;
   }
   return i;
@@ -720,6 +725,7 @@ function tokenizeBash(src: string): TokenPiece[] {
   const out: TokenPiece[] = [];
   let i = 0;
   let atCommandStart = true;
+  let subshellDepth = 0;
 
   while (i < src.length) {
     const ch = src[i];
@@ -756,7 +762,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       continue;
     }
 
-    // Single-quoted multi-line string
+    // Single-quoted raw string (`'...'`) -> Pierre Dark #5ecc71 emerald green
     if (ch === "'") {
       let j = i + 1;
       while (j < src.length && src[j] !== "'") j++;
@@ -767,7 +773,7 @@ function tokenizeBash(src: string): TokenPiece[] {
       continue;
     }
 
-    // Double-quoted multi-line string with $VAR interpolation
+    // Double-quoted shell string (`"..."`) -> Pierre Dark #ffa359 warm orange (matching tree-sitter-bash in T3)
     if (ch === '"') {
       i = tokenizeBashDoubleQuoted(src, i, out);
       atCommandStart = false;
@@ -777,15 +783,31 @@ function tokenizeBash(src: string): TokenPiece[] {
     // Command substitution `$(` or variable `${...}` / `$VAR`
     if (ch === "$") {
       if (src[i + 1] === "(") {
-        pushPiece(out, "tok-tag", "$(");
+        pushPiece(out, "tok-kw", "$(");
+        subshellDepth++;
         atCommandStart = true;
         i += 2;
+        continue;
+      }
+      if (src[i + 1] === "'") {
+        // ANSI-C $'...\n...' string
+        let j = i + 2;
+        while (j < src.length && src[j] !== "'") {
+          if (src[j] === "\\") j += 2;
+          else j++;
+        }
+        if (j < src.length) j++;
+        pushPiece(out, "tok-str", src.slice(i, j));
+        atCommandStart = false;
+        i = j;
         continue;
       }
       if (src[i + 1] === "{") {
         const close = src.indexOf("}", i + 2);
         if (close > i) {
-          pushPiece(out, "tok-var", src.slice(i, close + 1));
+          pushPiece(out, "tok-kw", "${");
+          pushPiece(out, "tok-var", src.slice(i + 2, close));
+          pushPiece(out, "tok-kw", "}");
           atCommandStart = false;
           i = close + 1;
           continue;
@@ -805,22 +827,21 @@ function tokenizeBash(src: string): TokenPiece[] {
       const assign = src.slice(i).match(/^([A-Za-z_][A-Za-z0-9_]*)(=)/);
       if (assign) {
         pushPiece(out, "tok-var", assign[1]);
-        pushPiece(out, "tok-tag", "=");
+        pushPiece(out, "tok-op", "=");
         i += assign[0].length;
-        // Assignment before whitespace can still precede a command or `$(`
         atCommandStart = false;
         continue;
       }
     }
 
-    // Shell operators
+    // Shell operators (`|`, `||`, `&&`, `;`) -> Pierre Dark #08c0ef cyan (`;` as punct)
     if (ch === "|" || ch === ";" || ch === "&") {
       const two = src.slice(i, i + 2);
       if (two === "||" || two === "&&" || two === "|&") {
-        pushPiece(out, "tok-tag", two);
+        pushPiece(out, "tok-op", two);
         i += 2;
       } else {
-        pushPiece(out, "tok-tag", ch);
+        pushPiece(out, ch === ";" ? "tok-punct" : "tok-op", ch);
         i++;
       }
       atCommandStart = true;
@@ -828,7 +849,12 @@ function tokenizeBash(src: string): TokenPiece[] {
     }
 
     if (ch === "(" || ch === ")") {
-      pushPiece(out, "tok-punct", ch);
+      if (ch === ")" && subshellDepth > 0) {
+        subshellDepth--;
+        pushPiece(out, "tok-kw", ")");
+      } else {
+        pushPiece(out, "tok-punct", ch);
+      }
       if (ch === "(") atCommandStart = true;
       i++;
       continue;
@@ -837,13 +863,13 @@ function tokenizeBash(src: string): TokenPiece[] {
     // Redirections
     const redir = src.slice(i).match(/^(?:\d*>>?|\d*<<-?|\d*>&\d*)/);
     if (redir) {
-      pushPiece(out, "tok-tag", redir[0]);
+      pushPiece(out, "tok-op", redir[0]);
       i += redir[0].length;
       atCommandStart = false;
       continue;
     }
 
-    // Flags `-H`, `-sS`, `--data-binary`, `--form-string`
+    // Flags `-H`, `-sS`, `--data-binary`, `--form-string` -> Pierre Dark #ff855e / #ff678d
     if (
       ch === "-" &&
       (i === 0 || /[\s(]/.test(src[i - 1])) &&
@@ -851,10 +877,10 @@ function tokenizeBash(src: string): TokenPiece[] {
     ) {
       const m = src.slice(i).match(/^--?[A-Za-z0-9][\w-]*/);
       if (m) {
-        pushPiece(out, "tok-flag", m[0]);
+        pushPiece(out, "tok-tag", m[0]);
         i += m[0].length;
         if (src[i] === "=") {
-          pushPiece(out, "tok-punct", "=");
+          pushPiece(out, "tok-op", "=");
           i++;
         }
         atCommandStart = false;
@@ -867,19 +893,18 @@ function tokenizeBash(src: string): TokenPiece[] {
     if (word) {
       const w = word[0];
       if (BASH_CONTROL.has(w)) {
-        pushPiece(out, "tok-kw-ctrl", w);
+        pushPiece(out, "tok-kw", w);
         atCommandStart = w === "then" || w === "do" || w === "else" || w === "elif";
       } else if (atCommandStart || BASH_BUILTINS.has(w)) {
-        pushPiece(out, "tok-kw", w);
-        atCommandStart = false;
-      } else if (/^https?:\/\//i.test(w)) {
-        pushPiece(out, "tok-str", w);
+        // Commands (`curl`, `printf`, `jq`) -> Pierre Dark #9d6afb violet!
+        pushPiece(out, "tok-fn", w);
         atCommandStart = false;
       } else if (/^\d+$/.test(w)) {
         pushPiece(out, "tok-num", w);
         atCommandStart = false;
       } else {
-        pushPiece(out, null, w);
+        // Unquoted shell arguments (`studio.cookies`, `POST`, `https://...`) -> Pierre Dark #ffa359 orange!
+        pushPiece(out, "tok-var", w);
         atCommandStart = false;
       }
       i += w.length;
@@ -896,21 +921,12 @@ const SQL_KEYWORDS = new Set([
   "select",
   "from",
   "where",
-  "and",
-  "or",
-  "not",
-  "exists",
   "case",
   "when",
   "then",
   "else",
   "end",
   "as",
-  "in",
-  "is",
-  "null",
-  "true",
-  "false",
   "join",
   "inner",
   "left",
@@ -946,16 +962,26 @@ const SQL_KEYWORDS = new Set([
   "view",
   "with",
   "recursive",
-  "cast",
+  "over",
+  "partition",
+]);
+
+const SQL_OPERATOR_KEYWORDS = new Set([
+  "and",
+  "or",
+  "not",
+  "exists",
+  "in",
+  "is",
   "between",
   "like",
   "ilike",
   "similar",
   "to",
-  "over",
-  "partition",
-  "coalesce",
+  "cast",
 ]);
+
+const SQL_LITERALS = new Set(["null", "true", "false"]);
 
 function tokenizeSql(src: string): TokenPiece[] {
   const out: TokenPiece[] = [];
@@ -977,29 +1003,39 @@ function tokenizeSql(src: string): TokenPiece[] {
       continue;
     }
     if (ch === "'") {
+      // Guard against dangling SQL-injection break-out quotes (e.g. `');\nSELECT pg_sleep(2)...`):
+      // only consume `'...'` when a matching closing `'` exists on the same line.
       let j = i + 1;
-      while (j < src.length) {
+      let closedOnLine = false;
+      while (j < src.length && src[j] !== "\n") {
         if (src[j] === "'" && src[j + 1] === "'") {
           j += 2;
           continue;
         }
         if (src[j] === "'") {
           j++;
+          closedOnLine = true;
           break;
         }
         j++;
       }
-      pushPiece(out, "tok-str", src.slice(i, j));
-      i = j;
+      if (closedOnLine) {
+        pushPiece(out, "tok-str", src.slice(i, j));
+        i = j;
+      } else {
+        // Dangling injection quote (`');`): only color the quote so `);` and subsequent statements tokenize normally
+        pushPiece(out, "tok-str", "'");
+        i += 1;
+      }
       continue;
     }
     // PostgreSQL type cast `::text`
     if (ch === ":" && src[i + 1] === ":") {
       const cast = src.slice(i + 2).match(/^[A-Za-z_][A-Za-z0-9_]*/);
-      pushPiece(out, "tok-punct", "::");
+      pushPiece(out, "tok-op", "::");
       i += 2;
       if (cast) {
-        pushPiece(out, "tok-builtin", cast[0]);
+        pushPiece(out, "tok-type", cast[0]);
         i += cast[0].length;
       }
       continue;
@@ -1024,12 +1060,16 @@ function tokenizeSql(src: string): TokenPiece[] {
       const word = id[0];
       const lower = word.toLowerCase();
       const nextCh = src[i + word.length];
-      if (SQL_KEYWORDS.has(lower)) {
+      if (SQL_OPERATOR_KEYWORDS.has(lower)) {
+        pushPiece(out, "tok-op", word);
+      } else if (SQL_LITERALS.has(lower)) {
+        pushPiece(out, "tok-num", word);
+      } else if (SQL_KEYWORDS.has(lower)) {
         pushPiece(out, "tok-kw", word);
       } else if (nextCh === "(") {
-        pushPiece(out, "tok-builtin", word);
+        pushPiece(out, "tok-fn", word);
       } else {
-        pushPiece(out, null, word);
+        pushPiece(out, "tok-var", word);
       }
       i += word.length;
       continue;
@@ -1040,7 +1080,7 @@ function tokenizeSql(src: string): TokenPiece[] {
       continue;
     }
     if ("=<>!|+-*/%".includes(ch)) {
-      pushPiece(out, "tok-tag", ch);
+      pushPiece(out, "tok-op", ch);
       i++;
       continue;
     }
@@ -1078,7 +1118,8 @@ function tokenizeJson(src: string): TokenPiece[] {
       let k = j;
       while (k < src.length && (src[k] === " " || src[k] === "\t")) k++;
       const isKey = src[k] === ":";
-      pushPiece(out, isKey ? "tok-key" : "tok-str", src.slice(i, j));
+      // Pierre Dark: JSON keys are #ff855e (`tok-tag`), string values are #5ecc71 (`tok-str`)
+      pushPiece(out, isKey ? "tok-tag" : "tok-str", src.slice(i, j));
       i = j;
       continue;
     }
@@ -1109,29 +1150,30 @@ function tokenizeHttp(src: string): TokenPiece[] {
   lines.forEach((line, idx) => {
     if (idx > 0) pushPiece(out, null, "\n");
     if (idx === 0) {
-      const statusMatch = line.match(/^(HTTP)(\/[\d.]+)(\s+)(\d{3})(.*)$/i);
+      const statusMatch = line.match(/^(HTTP)(\/)([\d.]+)(\s+)(\d{3})(.*)$/i);
       if (statusMatch) {
-        pushPiece(out, "tok-tag", statusMatch[1]);
-        pushPiece(out, "tok-punct", statusMatch[2]);
-        pushPiece(out, null, statusMatch[3]);
-        pushPiece(out, "tok-num", statusMatch[4]);
-        pushPiece(out, "tok-str", statusMatch[5]);
+        pushPiece(out, "tok-kw", statusMatch[1]);
+        pushPiece(out, "tok-op", statusMatch[2]);
+        pushPiece(out, "tok-num", statusMatch[3]);
+        pushPiece(out, null, statusMatch[4]);
+        pushPiece(out, "tok-num", statusMatch[5]);
+        pushPiece(out, "tok-str", statusMatch[6]);
         return;
       }
       const reqMatch = line.match(
         /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)(\s+)(\S+)(\s+HTTP\/[\d.]+)?$/i,
       );
       if (reqMatch) {
-        pushPiece(out, "tok-tag", reqMatch[1]);
+        pushPiece(out, "tok-kw", reqMatch[1]);
         pushPiece(out, null, reqMatch[2]);
-        pushPiece(out, "tok-kw", reqMatch[3]);
-        if (reqMatch[4]) pushPiece(out, "tok-punct", reqMatch[4]);
+        pushPiece(out, "tok-var", reqMatch[3]);
+        if (reqMatch[4]) pushPiece(out, "tok-num", reqMatch[4]);
         return;
       }
     }
     const colon = line.indexOf(":");
     if (colon > 0) {
-      pushPiece(out, "tok-key", line.slice(0, colon));
+      pushPiece(out, "tok-tag", line.slice(0, colon));
       pushPiece(out, "tok-punct", ":");
       pushPiece(out, "tok-str", line.slice(colon + 1));
     } else {
@@ -1419,18 +1461,18 @@ function tokenizeGeneralCode(
       while (k < src.length && (src[k] === " " || src[k] === "\t")) k++;
       const nextCh = src[k];
 
-      if (prevCh !== "." && kwSet.has(word)) {
-        pushPiece(out, "tok-kw-ctrl", word);
+      if (prevCh !== "." && (word === "this" || word === "self" || word === "super")) {
+        pushPiece(out, "tok-self", word);
+      } else if (prevCh !== "." && kwSet.has(word)) {
+        pushPiece(out, "tok-kw", word);
       } else if (prevCh !== "." && CODE_LITERALS.has(word)) {
         pushPiece(out, "tok-num", word);
       } else if (nextCh === "(") {
         pushPiece(out, "tok-fn", word);
       } else if (/^[A-Z]/.test(word)) {
-        pushPiece(out, "tok-builtin", word);
-      } else if (prevCh === ".") {
-        pushPiece(out, "tok-kw", word);
+        pushPiece(out, "tok-type", word);
       } else {
-        pushPiece(out, null, word);
+        pushPiece(out, "tok-var", word);
       }
       i += word.length;
       continue;
@@ -1442,7 +1484,7 @@ function tokenizeGeneralCode(
       continue;
     }
     if ("=+-*/%<>!&|^~?:".includes(ch)) {
-      pushPiece(out, "tok-tag", ch);
+      pushPiece(out, "tok-op", ch);
       i++;
       continue;
     }
@@ -1499,7 +1541,7 @@ function tokenizeHtml(src: string): TokenPiece[] {
           }
           const attr = src.slice(i).match(/^[A-Za-z_:][A-Za-z0-9_.:-]*/);
           if (attr) {
-            pushPiece(out, "tok-var", attr[0]);
+            pushPiece(out, "tok-attr", attr[0]);
             i += attr[0].length;
             continue;
           }
@@ -1557,13 +1599,11 @@ function tokenizeYamlOrToml(src: string): TokenPiece[] {
     const kv = line.match(/^(\s*(?:-\s+)?)([A-Za-z0-9_.-]+|"[^"]+")(\s*[:=]\s*)(.*)$/);
     if (kv) {
       if (kv[1]) pushPiece(out, "tok-punct", kv[1]);
-      pushPiece(out, "tok-key", kv[2]);
+      pushPiece(out, "tok-tag", kv[2]);
       pushPiece(out, "tok-punct", kv[3]);
       const val = kv[4];
       if (/^(?:true|false|null|~\s*|-?\d+(?:\.\d+)?)$/i.test(val.trim())) {
         pushPiece(out, "tok-num", val);
-      } else if (val.trim().startsWith('"') || val.trim().startsWith("'")) {
-        pushPiece(out, "tok-str", val);
       } else {
         pushPiece(out, "tok-str", val);
       }
@@ -1580,9 +1620,9 @@ function tokenizeDiff(src: string): TokenPiece[] {
   lines.forEach((line, idx) => {
     if (idx > 0) pushPiece(out, null, "\n");
     if (line.startsWith("+++") || line.startsWith("---")) {
-      pushPiece(out, "tok-key", line);
-    } else if (line.startsWith("@@")) {
       pushPiece(out, "tok-fn", line);
+    } else if (line.startsWith("@@")) {
+      pushPiece(out, "tok-const", line);
     } else if (line.startsWith("+")) {
       pushPiece(out, "tok-add", line);
     } else if (line.startsWith("-")) {
@@ -1600,11 +1640,11 @@ function tokenizeMarkdownSource(src: string): TokenPiece[] {
   lines.forEach((line, idx) => {
     if (idx > 0) pushPiece(out, null, "\n");
     if (/^\s*#{1,6}\s/.test(line)) {
-      pushPiece(out, "tok-kw", line);
+      pushPiece(out, "tok-tag", line);
     } else if (/^\s*(?:```|~~~)/.test(line)) {
-      pushPiece(out, "tok-var", line);
-    } else if (/^\s*>/.test(line)) {
       pushPiece(out, "tok-str", line);
+    } else if (/^\s*>/.test(line)) {
+      pushPiece(out, "tok-cm", line);
     } else {
       pushPiece(out, null, line);
     }
@@ -1626,7 +1666,7 @@ function tokenizeDockerfile(src: string): TokenPiece[] {
     );
     if (inst) {
       if (inst[1]) pushPiece(out, null, inst[1]);
-      pushPiece(out, "tok-kw-ctrl", inst[2]);
+      pushPiece(out, "tok-kw", inst[2]);
       out.push(...tokenizeBash(inst[3]));
       return;
     }
