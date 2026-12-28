@@ -8,6 +8,7 @@ import {
   copyFile,
   readdir,
   rename,
+  rm,
   lstat,
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -157,11 +158,12 @@ execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
   stdio: "inherit",
 });
 
-// Keep all existing packages and select a unique destination on every run.
-let primary = join(release, `${productName} ${version}.app`);
-if (existsSync(primary))
-  primary = join(release, `${productName} ${version} ${Date.now()}.app`);
-assert(!existsSync(primary));
+// Always update the canonical release bundle in-place so launching the named
+// .app or .dmg never accidentally opens a stale older build.
+const primary = join(release, `${productName} ${version}.app`);
+if (existsSync(primary)) {
+  await rm(primary, { recursive: true, force: true });
+}
 await rename(bundle, primary);
 console.log("Verified local bundle:", primary);
 
@@ -170,9 +172,9 @@ const dmgStage = join(build, "dmg-root");
 await mkdir(dmgStage, { recursive: true });
 execFileSync("/usr/bin/ditto", [primary, join(dmgStage, `${productName}.app`)]);
 execFileSync("/bin/ln", ["-s", "/Applications", join(dmgStage, "Applications")]);
-let dmgPath = join(release, `Drost-Studio-${version}-${process.arch}.dmg`);
+const dmgPath = join(release, `Drost-Studio-${version}-${process.arch}.dmg`);
 if (existsSync(dmgPath)) {
-  dmgPath = join(release, `Drost-Studio-${version}-${process.arch}-${Date.now()}.dmg`);
+  await rm(dmgPath, { force: true });
 }
 execFileSync(
   "/usr/bin/hdiutil",
