@@ -158,11 +158,11 @@ execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
   stdio: "inherit",
 });
 
-// Always update the canonical release bundle in-place so launching the named
-// .app or .dmg never accidentally opens a stale older build.
+// Atomically swap the canonical release bundle in-place so an open process
+// keeps its existing mmap'd asar inode while new launches get the fresh build.
 const primary = join(release, `${productName} ${version}.app`);
 if (existsSync(primary)) {
-  await rm(primary, { recursive: true, force: true });
+  await rename(primary, join(build, "replaced.app"));
 }
 await rename(bundle, primary);
 console.log("Verified local bundle:", primary);

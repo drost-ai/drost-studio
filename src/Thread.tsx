@@ -256,6 +256,8 @@ function summarizeToolTarget(tool: ToolCallRecord): string {
       "path",
       "file_path",
       "pattern",
+      "task_id",
+      "taskId",
       "artifact_id",
       "description",
     ]) {
@@ -665,31 +667,52 @@ function formatRunDuration(run: CaseRun, nowMs: number): string {
   return rem ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
-function formatLiveToolLabel(tool: ToolCallRecord): string {
+function formatLiveToolLabel(tool: ToolCallRecord, active = false): string {
   const rec =
     tool.input && typeof tool.input === "object"
       ? (tool.input as Record<string, unknown>)
       : null;
   const clean = (v: unknown) =>
     typeof v === "string" ? v.split("\n")[0].replace(/\s+/g, " ").trim() : "";
+  const failed = !active && tool.status === "failed";
 
+  if (tool.name === "TaskOutput") {
+    const tid = clean(rec?.task_id) || clean(rec?.taskId) || summarizeToolTarget(tool);
+    const verb = active ? "Reading output" : failed ? "Output check failed" : "Read output";
+    return tid ? `${verb} · ${tid}` : verb;
+  }
+  if (tool.name === "TaskStop") {
+    const tid = clean(rec?.task_id) || clean(rec?.taskId) || summarizeToolTarget(tool);
+    const verb = active ? "Stopping task" : failed ? "Stop failed" : "Stopped task";
+    return tid ? `${verb} · ${tid}` : verb;
+  }
   if (tool.name === "Bash" || tool.kind === "execute") {
     const desc = clean(rec?.description) || clean(rec?.command);
     const fallback = tool.title
       ? tool.title.replace(/^Bash\s*:?\s*/i, "").trim()
       : "";
     const detail = desc || fallback;
-    return detail ? `Running · ${detail}` : "Running command";
+    const verb = active ? "Running" : failed ? "Failed" : "Ran";
+    return detail
+      ? `${verb} · ${detail}`
+      : active
+        ? "Running command"
+        : failed
+          ? "Command failed"
+          : "Ran command";
   }
   const target = summarizeToolTarget(tool);
   if (tool.name === "Read" || tool.kind === "read") {
-    return target ? `Reading · ${target}` : "Read";
+    const verb = active ? "Reading" : failed ? "Read failed" : "Read";
+    return target ? `${verb} · ${target}` : "Read";
   }
   if (tool.name === "Edit" || tool.name === "Write" || tool.kind === "edit") {
-    return target ? `Editing · ${target}` : tool.name || "Edit";
+    const verb = active ? "Editing" : failed ? "Edit failed" : "Edited";
+    return target ? `${verb} · ${target}` : tool.name || "Edit";
   }
   if (tool.name === "Grep" || tool.name === "Glob" || tool.kind === "search") {
-    return target ? `Searching · ${target}` : tool.name || "Search";
+    const verb = active ? "Searching" : failed ? "Search failed" : "Searched";
+    return target ? `${verb} · ${target}` : tool.name || "Search";
   }
   if (target && target !== tool.name && target !== tool.title) {
     return `${tool.name || tool.title || "Tool"} · ${target}`;
@@ -743,7 +766,7 @@ function LiveToolSegmentRow({
 }) {
   const [open, setOpen] = useState(false);
   const fileCtx = useContext(FileLinkContext);
-  const label = formatLiveToolLabel(tool);
+  const label = formatLiveToolLabel(tool, shimmer);
   const hasDetails =
     tool.input != null ||
     Boolean(tool.output || tool.locations?.length || tool.title);
