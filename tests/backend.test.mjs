@@ -394,6 +394,14 @@ test("Red Web App engagement provisions isolated ~/.drost-studio/engagements san
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
+    const bashTool = (body.tools || []).find((t) => t.function?.name === "Bash");
+    assert(bashTool, "Expected Bash workspace tool in Red engagement");
+    assert(
+      String(
+        bashTool.function?.parameters?.properties?.timeout?.description || "",
+      ).includes("MILLISECONDS"),
+      "Bash timeout schema sent to model must explicitly specify MILLISECONDS",
+    );
     capturedPrompts.push(JSON.stringify(body.messages));
     res.writeHead(200, {
       "content-type": "text/event-stream",
