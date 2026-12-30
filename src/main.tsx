@@ -40,7 +40,12 @@ import { DrostModeMark } from "./DrostMarks";
 import type { SelectedModel } from "./ModelPicker";
 import { Dialogs, Inspector } from "./Panels";
 import { SettingsPage, type SettingsTab } from "./SettingsPage";
-import { makeInitialSetupDraft, Setup, type SetupDraft } from "./Setup";
+import {
+  makeDefaultRedAuth,
+  makeInitialSetupDraft,
+  Setup,
+  type SetupDraft,
+} from "./Setup";
 import { ALL_FILTER, Sidebar, type Filter } from "./Sidebar";
 import { Composer, Thread, type DialogTopic } from "./Thread";
 import "./brand.css";
@@ -514,7 +519,7 @@ function App() {
     show("review");
   };
   const openDialog = (topic: DialogTopic) => {
-    if (topic.kind === "evidence" && activeCase?.mode !== "Coding")
+    if (topic.kind === "evidence" && activeCase?.mode === "Blue")
       inspect(topic);
     else setDialog(topic);
   };
@@ -1208,7 +1213,7 @@ function App() {
           { title: "Switch agent runtime", run: () => show("agents") },
           {
             title:
-              activeCase.mode === "Coding"
+              activeCase.mode === "Coding" || activeCase.mode === "Red"
                 ? "Review workspace files and changes"
                 : "Review evidence and findings",
             run: actions.review,
@@ -1224,7 +1229,7 @@ function App() {
           { title: "Agent activity and plan", run: actions.activity },
           {
             title:
-              activeCase.mode === "Coding"
+              activeCase.mode === "Coding" || activeCase.mode === "Red"
                 ? "Workspace inspector"
                 : "Evidence inspector",
             run: actions.source,
@@ -1233,7 +1238,7 @@ function App() {
             title: focusLayout ? "Exit focus mode" : "Focus conversation",
             run: actions.focus,
           },
-          ...(activeCase.mode === "Coding"
+          ...(activeCase.mode === "Coding" || activeCase.mode === "Red"
             ? []
             : [
                 {
@@ -1486,7 +1491,9 @@ function App() {
             {(() => {
               const scopeTitle =
                 currentProjectName ||
-                (viewMode === "setup" && setupDraft?.workspacePath
+                (viewMode === "setup" &&
+                setupDraft?.mode === "Coding" &&
+                setupDraft?.workspacePath
                   ? setupDraft.workspacePath
                       .replace(/[/\\]+$/, "")
                       .split(/[/\\:]/)
@@ -1544,7 +1551,9 @@ function App() {
                   {activeCase.mode} ·{" "}
                   {activeCase.mode === "Coding"
                     ? "Workspace"
-                    : `E${activeCase.currentRevision}`}
+                    : activeCase.mode === "Red"
+                      ? activeCase.subject
+                      : `E${activeCase.currentRevision}`}
                 </button>
                 {(() => {
                   const runningTurn = activeCase.runs.findLast(
@@ -1606,7 +1615,8 @@ function App() {
                   {!activeCase.archived && (
                     <IconButton
                       label={
-                        activeCase.mode === "Coding"
+                        activeCase.mode === "Coding" ||
+                        activeCase.mode === "Red"
                           ? "Workspace files"
                           : "Review evidence"
                       }
@@ -1944,13 +1954,15 @@ function App() {
                 ) || boot.machines.machines[0];
               const remote = curMachine?.kind === "ssh";
               const folderLabel =
-                (effDraft.mode === "Coding"
-                  ? effDraft.workspacePath
-                  : effDraft.fieldWorkspacePath
-                )
-                  .replace(/[/\\]+$/, "")
-                  .split(/[/\\]/)
-                  .pop() || "Current checkout";
+                effDraft.mode === "Red"
+                  ? "~/.drost-studio/engagements"
+                  : (effDraft.mode === "Coding"
+                      ? effDraft.workspacePath
+                      : effDraft.fieldWorkspacePath
+                    )
+                      .replace(/[/\\]+$/, "")
+                      .split(/[/\\]/)
+                      .pop() || "Current checkout";
               return (
                 <aside
                   className="fd setup-env-card"
@@ -2200,13 +2212,11 @@ function App() {
                           activeCase.mode === "Coding"
                             ? cfg.workspacePath || ""
                             : "",
-                        fieldWorkspacePath:
-                          activeCase.mode === "Coding"
-                            ? ""
-                            : cfg.workspacePath || "",
+                        fieldWorkspacePath: "",
                         permissionMode: activeCase.permissionMode || "default",
                         target: cfg.target,
                         loginLabel: cfg.loginLabel,
+                        redAuth: makeDefaultRedAuth(cfg.redAuth),
                         includeSubdomains: cfg.includeSubdomains,
                         probeHttp: false,
                         notes: cfg.notes,
@@ -2270,11 +2280,14 @@ function App() {
           onClose={() => show(null)}
         />
       )}
-      {surface === "review" && activeCase?.mode === "Coding" && (
-        <Files initial={fileView} c={activeCase} onClose={() => show(null)} />
-      )}
+      {surface === "review" &&
+        (activeCase?.mode === "Coding" || activeCase?.mode === "Red") && (
+          <Files initial={fileView} c={activeCase} onClose={() => show(null)} />
+        )}
       {(surface === "compare" ||
-        (surface === "review" && activeCase?.mode !== "Coding")) &&
+        (surface === "review" &&
+          activeCase?.mode !== "Coding" &&
+          activeCase?.mode !== "Red")) &&
         activeCase && (
           <Review
             target={surface === "review" ? reviewTarget : undefined}

@@ -136,7 +136,7 @@ async function withStudio(test) {
       home: process.env.HOME,
     }));
     assert.equal(identity.name, "Drost Studio");
-    assert.equal(identity.version, "0.1.0");
+    assert.equal(identity.version, "0.1.0-alpha");
     assert.equal(identity.packaged, !!pkgPath);
     assert.equal(await realpath(identity.data), await realpath(userData));
     assert.equal(identity.home, home);

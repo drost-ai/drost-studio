@@ -231,18 +231,21 @@ test(
       });
 
       const promptBlob = JSON.stringify(body.messages);
-      if (promptBlob.includes("drost.red.webapp-review")) {
+      if (promptBlob.includes("# Authorized Penetration Test Engagement")) {
         if (promptBlob.includes("Follow-up turn 2 on live SSH")) {
           res.end(
             sseTextStream(
               body.model,
-              "Live SSH follow-up turn 2 confirmed [E1#001].",
+              "Live SSH follow-up turn 2 confirmed.",
               ["Continuing live remote ACP session."],
             ),
           );
           return;
         }
         if (toolResults.length === 0) {
+          assert(promptBlob.includes("TARGET: https://target.lab.internal"));
+          assert(promptBlob.includes("OPERATOR-SUPPLIED AUTHENTICATION MATERIAL:"));
+          assert(promptBlob.includes("./auth/token.jwt"));
           res.end(
             sseToolCallStream(
               body.model,
@@ -267,8 +270,8 @@ test(
         res.end(
           sseTextStream(
             body.model,
-            "Completed remote Red recon on [E1#001] and verified recon-proof.txt.",
-            ["Analyzing remote recon output. ", "Correlating E1 scope."],
+            "Completed remote Red recon and verified recon-proof.txt.",
+            ["Analyzing remote recon output. ", "Verifying isolated sandbox."],
           ),
         );
         return;
@@ -322,7 +325,7 @@ test(
 
     // 1. Verify multi-arch targets and ~/.ssh/config host discovery in bootstrap
     const boot = await backend.bootstrap();
-    assert.equal(boot.version, "0.1.0");
+    assert.equal(boot.version, "0.1.0-alpha");
     assert.deepEqual(
       boot.runtime.targets.map((x) => [x.arch, x.available]),
       [
@@ -383,21 +386,37 @@ test(
       api_key: TOP_SECRET_KEY,
     });
 
-    // 5. Launch a Remote SSH RED AGENT session with FULL AUTONOMY (bypassPermissions)!
+    // 5. Launch a Remote SSH RED AGENT engagement with FULL AUTONOMY (bypassPermissions)!
     const redCase = await backend.cases.createCase({
-      title: "Remote Red Assessment",
       mode: "Red",
       subject: "Web App",
       target: "https://target.lab.internal",
+      redAuth: {
+        mode: "jwt",
+        token: "eyJhbGciOiJIUzI1NiJ9.remote-test",
+        files: [{ name: "token.jwt", text: "eyJhbGciOiJIUzI1NiJ9.staged" }],
+      },
       machineId: added.id,
-      workspacePath: createdDir.path,
       permissionMode: "bypassPermissions",
       providerId,
       model: "drost-relay-pro",
-      question: "Run recon check in our remote VM folder and cite E1.",
     });
+    assert.equal(redCase.title, "target.lab.internal");
     assert.equal(redCase.permissionMode, "bypassPermissions");
     assert.equal(redCase.config.machineId, added.id);
+    assert(
+      redCase.config.workspacePath.startsWith(
+        join(remoteHome, ".drost-studio", "engagements", "target-lab-internal-"),
+      ),
+      `Expected isolated remote engagement sandbox, got ${redCase.config.workspacePath}`,
+    );
+    assert.equal(
+      await readFile(
+        join(redCase.config.workspacePath, "auth", "token.jwt"),
+        "utf8",
+      ),
+      "eyJhbGciOiJIUzI1NiJ9.staged",
+    );
 
     for (let i = 0; i < 600; i++) {
       if (!backend.cases.jobs.has(redCase.id)) break;
@@ -414,10 +433,13 @@ test(
     assert.equal(redRun.zeroSecretRelay, true);
     assert.match(redRun.answer, /Completed remote Red recon/);
     assert.match(redRun.thinking, /Analyzing remote recon output/);
-    assert.deepEqual(redRun.verifiedRefs, ["E1#001"]);
-    // Bash tool ran autonomously WITHOUT any permission prompt because bypassPermissions was selected!
+    assert.deepEqual(redRun.verifiedRefs, []);
+    // Bash tool ran autonomously inside the isolated remote engagement sandbox!
     assert.equal(
-      await readFile(join(createdDir.path, "recon-proof.txt"), "utf8"),
+      await readFile(
+        join(redCase.config.workspacePath, "recon-proof.txt"),
+        "utf8",
+      ),
       "red-full-autonomy-ok",
     );
     assert.equal(

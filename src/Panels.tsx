@@ -68,6 +68,7 @@ export function Inspector({
 }) {
   const blue = c.mode === "Blue";
   const coding = c.mode === "Coding";
+  const red = c.mode === "Red";
   const latestSnap =
     c.revisions.find((r) => r.revision === c.currentRevision) ||
     c.revisions[c.revisions.length - 1];
@@ -142,16 +143,23 @@ export function Inspector({
             label={
               coding ? c.config.workspacePath || c.sourceLabel : c.sourceLabel
             }
-            extra={chevron}
-            action={() =>
-              openDialog({ kind: "evidence", revision: c.currentRevision })
+            extra={blue ? chevron : undefined}
+            action={
+              blue
+                ? () =>
+                    openDialog({ kind: "evidence", revision: c.currentRevision })
+                : undefined
             }
           />
           {!coding && c.config.workspacePath && (
             <Row
               icon={FolderOpen}
               label={c.config.workspacePath}
-              extra={<small className="code muted">Tools cwd</small>}
+              extra={
+                <small className="code muted">
+                  {red ? "Sandbox" : "Tools cwd"}
+                </small>
+              }
             />
           )}
           <Row
@@ -163,7 +171,7 @@ export function Inspector({
               </small>
             }
           />
-          {!coding && latestSnap && (
+          {blue && latestSnap && (
             <Row
               icon={Activity}
               label={`Evidence · E${c.currentRevision}`}
@@ -194,7 +202,7 @@ export function Inspector({
           />
         </div>
 
-        {!coding && (
+        {blue && (
           <div>
             <div className="inspector-sec-head split">
               <strong>

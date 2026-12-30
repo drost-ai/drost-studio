@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron as electron } from "playwright-core";
@@ -156,7 +156,11 @@ const server = createServer(async (req, res) => {
   providerRequests.push({ path, headers: req.headers, body });
 
   const promptText = JSON.stringify(body.messages);
+  const isRedEngagement = promptText.includes(
+    "# Authorized Penetration Test Engagement",
+  );
   const hasWorkspaceTools =
+    !isRedEngagement &&
     Array.isArray(body.tools) &&
     body.tools.some((t) => t.function?.name === "Read");
 
@@ -164,6 +168,38 @@ const server = createServer(async (req, res) => {
     "content-type": "text/event-stream",
     connection: "close",
   });
+
+  if (isRedEngagement) {
+    const toolResults = body.messages.filter((m) => m.role === "tool");
+    if (toolResults.length === 0) {
+      assert(promptText.includes("TARGET: https://app.internal"));
+      assert(promptText.includes("OPERATOR-SUPPLIED AUTHENTICATION MATERIAL:"));
+      assert(promptText.includes("pentester@app.internal"));
+      assert(promptText.includes("s3cret-red-pass!"));
+      assert(promptText.includes("./auth/session-auth.json"));
+      res.end(
+        sseToolCallStream(
+          body.model,
+          "Fingerprinting https://app.internal and recording recon notes in isolated sandbox…",
+          "call_red_write_1",
+          "Write",
+          {
+            path: "recon-notes.md",
+            content: "# Recon Notes\n\n- Target: https://app.internal\n- Exposed `/admin` proxy route verified.\n",
+          },
+        ),
+      );
+      return;
+    }
+    res.end(
+      sseTextStream(
+        body.model,
+        "Red Web App engagement complete for `https://app.internal`: fingerprinted reverse proxy, tested `/admin` surface, and wrote [recon-notes.md](recon-notes.md) in the isolated engagement sandbox.",
+        6,
+      ),
+    );
+    return;
+  }
 
   if (hasWorkspaceTools) {
     const toolResults = body.messages.filter((m) => m.role === "tool");
@@ -821,43 +857,115 @@ try {
     scale: "css",
   });
 
-  // 5. Start a Red session
+  // 5. Start a 1-click Red Web App Engagement (no bottom composer, Alpha badges on Network/Appliance, isolated ~/.drost-studio/engagements sandbox)
   await p.getByRole("button", { name: "New session", exact: true }).click();
   await p.getByRole("button", { name: "Red Agent", exact: true }).click();
+  assert.equal(
+    await p.locator('textarea[aria-label="Initial investigation question"]').count(),
+    0,
+    "Red Agent launch screen must not render a bottom chat prompt box",
+  );
+  assert.equal(await p.getByLabel("Include subdomains").count(), 0);
+  assert.equal(await p.getByLabel("Probe HTTP security headers").count(), 0);
+
+  // Verify Network & Appliance Alpha banners inside Red Agent
+  await p.getByRole("button", { name: "Network", exact: true }).click();
+  await p.getByText("Autonomous Network & CIDR Engagements").waitFor();
+  await p.getByRole("button", { name: "Appliance", exact: true }).click();
+  await p.getByText("Autonomous Appliance & Edge Engagements").waitFor();
+  await p.getByRole("button", { name: "Switch to Web App Engagement" }).click();
+
   await p.getByLabel("Target URL").fill("https://app.internal");
+  await p.getByLabel("Login profile").selectOption("credentials");
+  await p.getByLabel("Auth username").fill("pentester@app.internal");
+  await p.getByLabel("Auth password").fill("s3cret-red-pass!");
+  await p.getByLabel("Login URL").fill("https://app.internal/login");
+  await p.locator('input[aria-label="Authentication files"]').setInputFiles({
+    name: "session-auth.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"jwt":"eyJhbGciOiJIUzI1NiJ9.e2e"}'),
+  });
+  await p.getByRole("button", { name: "Remove session-auth.json" }).waitFor();
   await p
     .getByLabel("Scope notes")
     .fill("Observed /admin login endpoint exposed.");
-  await p.locator('input[aria-label="Evidence files"]').setInputFiles({
-    name: "nginx.conf",
-    mimeType: "text/plain",
-    buffer: Buffer.from(
-      "server { listen 443 ssl; location /admin { proxy_pass http://backend; } }",
-    ),
+  await p.getByLabel("Tool autonomy").selectOption("bypassPermissions");
+  await p.screenshot({
+    path: `${screens}/studio-03b-red-webapp-setup.png`,
+    scale: "css",
   });
-  await p.getByRole("button", { name: "Remove nginx.conf" }).waitFor();
-  await p.getByRole("button", { name: "Start session" }).click();
+  await p.getByRole("button", { name: "Start Engagement" }).click();
   await p
     .locator(".draft")
-    .filter({ hasText: "Red Web App assessment" })
+    .filter({ hasText: "Red Web App engagement complete" })
     .waitFor();
 
-  // 6. Start a Blue session -> Second Opinion -> Refresh E2
+  // Verify Target URL auto-title, zero E1/Findings chrome, and isolated ~/.drost-studio/engagements sandbox!
+  await p.locator(".top .heading").filter({ hasText: "app.internal" }).waitFor();
+  await p.locator(".fw-mode").filter({ hasText: "Red · Web App" }).waitFor();
+  assert.equal(await p.locator(".snapshot.dc-source").count(), 0);
+  assert.equal(await p.locator(".accept-btn").count(), 0);
+  assert.equal(await dock.locator(".fd-foot").count(), 0);
+  const engagementsRoot = join(fakeHome, ".drost-studio", "engagements");
+  const engagementDirs = await readdir(engagementsRoot);
+  assert.equal(engagementDirs.length, 1);
+  assert.match(engagementDirs[0], /^app-internal-[a-f0-9]+$/);
+  assert.equal(
+    await readFile(
+      join(engagementsRoot, engagementDirs[0], "recon-notes.md"),
+      "utf8",
+    ),
+    "# Recon Notes\n\n- Target: https://app.internal\n- Exposed `/admin` proxy route verified.\n",
+  );
+  await p.screenshot({
+    path: `${screens}/studio-03d-red-engagement-live.png`,
+    scale: "css",
+  });
+
+  // 6. Verify Blue Agent Alpha Preview on New Session UI, then exercise full Blue E1->E2 provenance engine
   await p.getByRole("button", { name: "New session", exact: true }).click();
   await p.getByRole("button", { name: "Blue Agent", exact: true }).click();
-  await p.getByRole("button", { name: "Session options" }).click();
-  await p.getByLabel("Session title").fill("Portal sign-in review");
-  await p.getByRole("button", { name: "Session options" }).click();
   await p
-    .getByLabel("Initial investigation question")
-    .fill(
-      "What explains the rejected sign-ins? Which events should I review first?",
-    );
+    .getByText("Blue Agent · Defensive Telemetry & Detection")
+    .waitFor();
+  assert.equal(
+    await p.locator('textarea[aria-label="Initial investigation question"]').count(),
+    0,
+    "Blue Agent Alpha preview must not expose mock Auth Stream composer",
+  );
   await p.screenshot({
     path: `${screens}/studio-03c-blue-setup.png`,
     scale: "css",
   });
-  await p.getByRole("button", { name: "Start session" }).click();
+  const createdBlueId = await p.evaluate(async () => {
+    const bootRes = await window.studio.bootstrap();
+    const choice =
+      bootRes.data.providers.choices.find(
+        (c) => c.model === "drost-cyber-pro",
+      ) || bootRes.data.providers.choices[0];
+    const res = await window.studio.createCase({
+      mode: "Blue",
+      subject: "Events",
+      title: "Portal sign-in review",
+      sourceType: "sample_stream",
+      streamIndex: 0,
+      rangeIndex: 0,
+      providerId: choice.providerId,
+      routeVersion: choice.routeVersion,
+      model: choice.model,
+      question:
+        "What explains the rejected sign-ins? Which events should I review first?",
+    });
+    if (!res.ok) throw new Error(res.error.message);
+    return res.data.id;
+  });
+  await p.reload();
+  await p
+    .locator(".sessions button.session")
+    .filter({ hasText: "Portal sign-in review" })
+    .first()
+    .click();
+  assert.ok(createdBlueId);
   await p
     .locator(".draft")
     .filter({ hasText: "Primary Blue event review on E1" })

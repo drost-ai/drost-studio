@@ -85,6 +85,7 @@ const files = [
   "desktop/providers.cjs",
   "desktop/profiles.cjs",
   "desktop/evidence.cjs",
+  "desktop/red-prompt.cjs",
   "desktop/cases.cjs",
   "desktop/repository.cjs",
   "desktop/review.cjs",

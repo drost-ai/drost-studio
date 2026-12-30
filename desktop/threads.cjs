@@ -227,7 +227,9 @@ class Threads {
       sourceLabel:
         parent.mode === "Coding"
           ? parent.config.workspacePath
-          : revisions.at(-1).sourceLabel,
+          : parent.mode === "Red"
+            ? parent.sourceLabel
+            : revisions.at(-1).sourceLabel,
       revisions,
       currentRevision: revision,
       findings: [],

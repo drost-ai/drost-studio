@@ -905,7 +905,7 @@ class SshMachineService {
       "set -eu",
       `REQ=${shQuote(cleanReq)}`,
       'if [ -z "$REQ" ] || [ "$REQ" = "~" ]; then TARGET="$HOME";',
-      'elif [ "${REQ#~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#~/}";',
+      'elif [ "${REQ#\\~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#\\~/}";',
       'else TARGET="$REQ"; fi',
       'cd "$TARGET"',
       'REAL="$(pwd -P)"',
@@ -983,7 +983,7 @@ class SshMachineService {
       `BASE=${shQuote(cleanParent)}`,
       `NAME=${shQuote(cleanName)}`,
       'if [ -z "$BASE" ] || [ "$BASE" = "~" ]; then BASE="$HOME";',
-      'elif [ "${BASE#~/}" != "$BASE" ]; then BASE="$HOME/${BASE#~/}"; fi',
+      'elif [ "${BASE#\\~/}" != "$BASE" ]; then BASE="$HOME/${BASE#\\~/}"; fi',
       'mkdir -p "$BASE/$NAME"',
       'cd "$BASE/$NAME" && pwd -P',
     ].join("\n");
@@ -1007,9 +1007,11 @@ class SshMachineService {
       '  mkdir -p "$HOME/.drost/workspaces/default"',
       '  TARGET="$HOME/.drost/workspaces/default"',
       'elif [ "$REQ" = "~" ]; then TARGET="$HOME";',
-      'elif [ "${REQ#~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#~/}";',
+      'elif [ "${REQ#\\~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#\\~/}";',
       'else TARGET="$REQ"; fi',
-      autoCreate ? 'mkdir -p "$TARGET"' : 'test -d "$TARGET"',
+      autoCreate
+        ? 'mkdir -p "$TARGET" && chmod 700 "$HOME/.drost-studio" "$HOME/.drost-studio/engagements" "$TARGET" 2>/dev/null || chmod 700 "$TARGET"'
+        : 'test -d "$TARGET"',
       'cd "$TARGET"',
       'REAL="$(pwd -P)"',
       'printf "PATH_CUR=%s\\n" "$REAL"',
@@ -1195,6 +1197,45 @@ class SshMachineService {
     });
   }
 
+  async stageRemoteEngagementFiles(machineId, remoteWorkspacePath, files = []) {
+    if (!Array.isArray(files) || files.length === 0) return [];
+    const { rec } = this._getRawMachine(machineId);
+    const cleanRoot = validateRemotePathInput(remoteWorkspacePath).replace(/\/+$/, "");
+    const staged = [];
+    const used = new Set();
+    for (let i = 0; i < files.length; i++) {
+      const rawName = String(files[i]?.name || "").trim();
+      let safeName =
+        path
+          .posix.basename(rawName)
+          .replace(/[^a-zA-Z0-9._-]+/g, "-")
+          .replace(/^\.+/, "")
+          .slice(0, 64) || `auth-${i + 1}.txt`;
+      while (used.has(safeName)) safeName = `${i + 1}-${safeName}`;
+      used.add(safeName);
+      const payload = Buffer.from(String(files[i]?.text || ""), "utf8");
+      const cmd = [
+        "sh -c",
+        shQuote(
+          [
+            "set -eu",
+            `AUTH_DIR=${shQuote(`${cleanRoot}/auth`)}`,
+            `DEST=${shQuote(`${cleanRoot}/auth/${safeName}`)}`,
+            'mkdir -p "$AUTH_DIR" && chmod 700 "$AUTH_DIR"',
+            'cat > "$DEST" && chmod 600 "$DEST"',
+          ].join("\n"),
+        ),
+      ].join(" ");
+      await this._streamToRemoteCommand(rec, cmd, payload, 15_000);
+      staged.push({
+        name: safeName,
+        relPath: `./auth/${safeName}`,
+        bytes: payload.length,
+      });
+    }
+    return staged;
+  }
+
   async _pickFreeRemoteLoopbackPort(rec) {
     const script = [
       "set -eu",
@@ -1243,9 +1284,11 @@ class SshMachineService {
       '  mkdir -p "$HOME/.drost/workspaces/default"',
       '  TARGET="$HOME/.drost/workspaces/default"',
       'elif [ "$REQ" = "~" ]; then TARGET="$HOME";',
-      'elif [ "${REQ#~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#~/}";',
+      'elif [ "${REQ#\\~/}" != "$REQ" ]; then TARGET="$HOME/${REQ#\\~/}";',
       'else TARGET="$REQ"; fi',
-      autoCreateWorkspace ? 'mkdir -p "$TARGET"' : 'test -d "$TARGET"',
+      autoCreateWorkspace
+        ? 'mkdir -p "$TARGET" && chmod 700 "$HOME/.drost-studio" "$HOME/.drost-studio/engagements" "$TARGET" 2>/dev/null || chmod 700 "$TARGET"'
+        : 'test -d "$TARGET"',
       'cd "$TARGET" && pwd -P',
     ].join("\n");
 
@@ -1260,7 +1303,7 @@ class SshMachineService {
       );
     }
 
-    if (rawWs) {
+    if (rawWs && !autoCreateWorkspace) {
       rec.defaultWorkspacePath = remoteCwd;
       this._writeDoc(doc);
     }

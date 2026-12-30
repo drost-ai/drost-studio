@@ -1381,7 +1381,7 @@ export function FilePreviewSurface({
                   >
                     <RefreshCw size={13} /> Try again
                   </button>
-                  {c.mode === "Coding" && (
+                  {(c.mode === "Coding" || c.mode === "Red") && (
                     <button
                       type="button"
                       className="s-btn"

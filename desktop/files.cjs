@@ -96,6 +96,19 @@ async function rootStat(root) {
   return stat;
 }
 
+function isManagedEngagementRoot(cases, root) {
+  if (typeof root !== "string" || !root.startsWith("/")) return false;
+  const baseHome =
+    typeof cases?.getHomeDir === "function" ? cases.getHomeDir() : homedir();
+  if (typeof baseHome !== "string" || !baseHome.startsWith("/")) return false;
+  const engagementsBase = canonicalMacRoot(
+    path.join(baseHome, ".drost-studio", "engagements"),
+  ).replace(/\/+$/, "");
+  if (!root.startsWith(engagementsBase + "/")) return false;
+  const rel = root.slice(engagementsBase.length + 1).replace(/\/+$/, "");
+  return /^[a-z0-9][a-z0-9-]{2,96}$/.test(rel);
+}
+
 async function workspace(cases, id) {
   check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id));
   const doc = await cases.getCase(id);
@@ -112,13 +125,15 @@ async function workspace(cases, id) {
     typeof rawRoot === "string" &&
     rawRoot.length > 0;
   const root = canonicalMacRoot(rawRoot);
+  const managedEngagement =
+    doc?.mode === "Red" && isManagedEngagementRoot(cases, root);
   check(
     (validCodingLocal || validFieldLocal) &&
       doc.id === id &&
       path.sep === "/" &&
       typeof root === "string" &&
       root.startsWith("/") &&
-      safe(root.slice(1)) &&
+      (managedEngagement || safe(root.slice(1))) &&
       root.toLowerCase() !== homedir().toLowerCase() &&
       !/^\/(?:users|home|private|volumes)$/i.test(root) &&
       !/^\/(?:dev|sys|proc|net|Network|etc|System|Library|bin|sbin|usr)(?:\/|$)/i.test(root),
@@ -132,7 +147,8 @@ async function workspace(cases, id) {
   let grant = allowed.get(id);
   if (!grant || grant.root !== root) {
     const cleanRoot = root.replace(/\/+$/, "") || "/";
-    const nativelyChosen = nativeFolders.get(cases)?.has(cleanRoot) === true;
+    const nativelyChosen =
+      managedEngagement || nativeFolders.get(cases)?.has(cleanRoot) === true;
     if (process.versions.electron && !nativelyChosen) {
       const { dialog } = require("electron");
       const choice = await dialog.showMessageBox({

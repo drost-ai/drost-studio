@@ -89,7 +89,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 export function FieldDock(props: Props) {
   const { c, page, change, request, width, resize, overlay, close, review } =
     props;
-  const coding = c.mode === "Coding";
+  const workspaceMode = c.mode === "Coding" || c.mode === "Red";
   const viewport = useRef<HTMLDivElement>(null);
   const handle = useRef(0);
   useLayoutEffect(() => {
@@ -111,14 +111,14 @@ export function FieldDock(props: Props) {
     };
   }, [overlay]);
   const tabs = [
-    ["source", coding ? "Workspace" : "Evidence"],
+    ["source", workspaceMode ? "Workspace" : "Evidence"],
     ["activity", "Activity"],
     ["session", "Session"],
   ] as const;
   return (
     <aside
       className="fd"
-      aria-label={coding ? "Workspace inspector" : "Investigation inspector"}
+      aria-label={workspaceMode ? "Workspace inspector" : "Investigation inspector"}
       style={{ width }}
     >
       {!overlay && (
@@ -151,7 +151,7 @@ export function FieldDock(props: Props) {
       <nav
         className="fd-tabs"
         aria-label="Inspector views"
-        hidden={coding && page === "source" && !overlay}
+        hidden={workspaceMode && page === "source" && !overlay}
       >
         {tabs.map(([id, title]) => (
           <button
@@ -171,12 +171,12 @@ export function FieldDock(props: Props) {
       </nav>
       <div ref={viewport} tabIndex={-1} className="fd-body">
         <div hidden={page !== "source"}>
-          {coding ? <Workspace {...props} /> : <Evidence {...props} />}
+          {workspaceMode ? <Workspace {...props} /> : <Evidence {...props} />}
         </div>
         {page === "activity" && <RunActivity {...props} />}
         <div hidden={page !== "session"}>{props.children}</div>
       </div>
-      {!coding && (
+      {!workspaceMode && (
         <footer className="fd-foot">
           <button onClick={() => review({ tab: "Findings" })}>
             <BookmarkCheck size={14} />
@@ -792,7 +792,7 @@ function RunActivity({ c, tools, plans, permissions, jump, inspect }: Props) {
         {run.usage?.outputTokens != null && (
           <Row name="Tokens out">{run.usage.outputTokens.toLocaleString()}</Row>
         )}
-        {c.mode !== "Coding" && (
+        {c.mode === "Blue" && (
           <>
             <button
               className="fd-link"

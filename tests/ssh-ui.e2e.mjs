@@ -7,6 +7,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -203,10 +204,10 @@ const llmServer = createServer(async (req, res) => {
   res.end(
     sseTextStream(
       body.model,
-      "Completed autonomous Red assessment on remote VM over Zero-Secret SSH Relay ([E1#001] & [E1#002]): verified `vm-artifact.txt` inside remote engagement workspace.",
+      "Completed autonomous Red engagement on remote VM over Zero-Secret SSH Relay: verified `vm-artifact.txt` inside isolated `~/.drost-studio/engagements` workspace.",
       [
         "Inspecting remote VM command output over OpenSSH. ",
-        "Synthesizing cited Red findings against E1 scope.",
+        "Synthesizing verified black-box findings.",
       ],
     ),
   );
@@ -292,8 +293,8 @@ try {
     .waitFor();
   await p.locator(".relay-pill").filter({ hasText: "Zero-Secret Relay" }).waitFor();
 
-  // 3. Switch to Red Agent, open Interactive Remote Folder Browser Modal, navigate & mkdir!
-  await p.getByRole("button", { name: "Red Agent", exact: true }).click();
+  // 3. Test Interactive Remote Folder Browser Modal + mkdir on Coding Agent, then switch to Red Agent!
+  await p.getByRole("button", { name: "Coding Agent", exact: true }).click();
   await p.getByRole("button", { name: "Browse VM…" }).click();
   const fbDialog = p.locator("dialog[open]");
   await fbDialog.getByRole("button", { name: /targets/ }).click();
@@ -309,28 +310,45 @@ try {
   await fbDialog.getByRole("button", { name: "Select this folder" }).click();
   await fbDialog.waitFor({ state: "hidden" });
 
-  // 4. Select Full Autonomy (bypassPermissions) on Red Agent + Remote SSH VM and launch!
+  // 4. Switch to Red Agent, configure JWT auth + Full Autonomy on Remote SSH VM, and click Start Engagement!
+  await p.getByRole("button", { name: "Red Agent", exact: true }).click();
   await p.getByLabel("Target URL").fill("https://alpha.target.internal");
+  await p.getByLabel("Login profile").selectOption("jwt");
+  await p
+    .getByLabel("JWT or JSON token")
+    .fill('{"access_token":"eyJhbGciOiJIUzI1NiJ9.remote-alpha"}');
   await p.getByLabel("Tool autonomy").selectOption("bypassPermissions");
   await p.screenshot({
     path: `${screens}/ssh-04-red-remote-setup.png`,
     scale: "css",
   });
 
-  await p.getByRole("button", { name: "Start session" }).click();
+  await p.getByRole("button", { name: "Start Engagement" }).click();
 
-  // Verify autonomous remote tool execution + cited streaming response!
+  // Verify autonomous remote tool execution inside isolated ~/.drost-studio/engagements sandbox!
   await p
     .locator(".draft")
     .filter({
       hasText:
-        "Completed autonomous Red assessment on remote VM over Zero-Secret SSH Relay",
+        "Completed autonomous Red engagement on remote VM over Zero-Secret SSH Relay",
     })
     .waitFor();
+  await p
+    .locator(".top .heading")
+    .filter({ hasText: "alpha.target.internal" })
+    .waitFor();
 
+  const remoteEngagementsDir = join(
+    remoteHome,
+    ".drost-studio",
+    "engagements",
+  );
+  const remoteCases = await readdir(remoteEngagementsDir);
+  assert.equal(remoteCases.length, 1);
+  assert.match(remoteCases[0], /^alpha-target-internal-[a-f0-9]+$/);
   assert.equal(
     await readFile(
-      join(remoteHome, "targets", "webapp-alpha", "run-01", "vm-artifact.txt"),
+      join(remoteEngagementsDir, remoteCases[0], "vm-artifact.txt"),
       "utf8",
     ),
     "remote-red-vm-verified",

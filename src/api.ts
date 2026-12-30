@@ -2,6 +2,36 @@ export type Mode = "Red" | "Blue" | "Coding";
 export type RedSubject = "Web App" | "Network" | "Appliance";
 export type PermissionModeId = "default" | "acceptEdits" | "bypassPermissions";
 
+export type RedAuthMode =
+  | "none"
+  | "credentials"
+  | "bearer"
+  | "jwt"
+  | "cookies"
+  | "headers";
+
+export type RedAuthConfig = {
+  mode: RedAuthMode;
+  label?: string;
+  username?: string;
+  password?: string;
+  loginUrl?: string;
+  headerName?: string;
+  prefix?: string;
+  token?: string;
+  cookieHeader?: string;
+  rawHeaders?: string;
+  filePath?: string;
+  notes?: string;
+  files?: SourceFile[];
+};
+
+export type StagedAuthFile = {
+  name: string;
+  relPath: string;
+  bytes: number;
+};
+
 export type ToolCallRecord = {
   id: string;
   title: string;
@@ -240,6 +270,9 @@ export type CaseConfig = {
   workspacePath?: string;
   workspaceTools?: boolean;
   target: string;
+  targetOrigin?: string;
+  redAuth?: RedAuthConfig;
+  stagedAuthFiles?: StagedAuthFile[];
   loginLabel: string;
   includeSubdomains: boolean;
   notes: string;

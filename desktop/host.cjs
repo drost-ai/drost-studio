@@ -100,6 +100,7 @@ function createStudioBackend({
     providers,
     evidence,
     machines,
+    getHomeDir: () => homeDir,
     emit,
   });
 
@@ -176,7 +177,7 @@ function createStudioBackend({
     const runtimeList = profiles.listRuntimes();
 
     return {
-      version: "0.1.0",
+      version: "0.1.0-alpha",
       ui: { ...ui, lastActiveCaseId: activeId },
       runtime: getRuntime(),
       machines: machines.listMachines(),

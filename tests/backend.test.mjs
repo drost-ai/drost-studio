@@ -376,3 +376,159 @@ test("CaseService tracks runningStartedAt and chronological interleaved turn seg
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Red Web App engagement provisions isolated ~/.drost-studio/engagements sandboxes, auto-titles from Target URL, compiles auth material, and disables static E1 citations", async () => {
+  const root = await mkdtemp(join(tmpdir(), "drost-red-engage-test-"));
+  const fakeHome = join(root, "home");
+  const capturedPrompts = [];
+  const { stat, writeFile } = await import("node:fs/promises");
+  const filesReview = require("../desktop/files.cjs");
+
+  const server = createServer(async (req, res) => {
+    const path = (req.url || "").split("?")[0];
+    if (req.method === "GET" && path.endsWith("/models")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ id: "k3.1-pro" }] }));
+      return;
+    }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    capturedPrompts.push(JSON.stringify(body.messages));
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      connection: "close",
+    });
+    res.end(
+      sseChatCompletion(
+        body.model,
+        "Completed black-box recon. Noted [E1#001] literal text must NOT become verifiedRefs.",
+      ),
+    );
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+
+  const backend = createStudioBackend({
+    stateDir: join(root, "state"),
+    isPackaged: false,
+    studioRoot: resolve("."),
+    homeDir: fakeHome,
+  });
+
+  try {
+    backend.credentials.status(true);
+    await backend.providers.add({
+      profile: "red-lab",
+      kind: "openai_compatible",
+      api_mode: "chat_completions",
+      base_url: baseUrl,
+      model: "k3.1-pro",
+      api_key: "red-secret-key",
+    });
+    const providerId = "studio:red-lab";
+
+    // Alpha subjects (Network / Appliance) reject cleanly in 0.1.0-alpha
+    await assert.rejects(
+      backend.cases.createCase({
+        mode: "Red",
+        subject: "Network",
+        target: "10.0.0.0/24",
+        providerId,
+        model: "k3.1-pro",
+        autoRun: false,
+      }),
+      /Alpha preview/,
+    );
+
+    const caseA = await backend.cases.createCase({
+      mode: "Red",
+      subject: "Web App",
+      target: "https://privatekind.com/",
+      redAuth: {
+        mode: "credentials",
+        username: "operator@privatekind.com",
+        password: "TOP_SECRET_PASSWORD_991",
+        loginUrl: "https://privatekind.com/login",
+        files: [{ name: "session.json", text: '{"role":"tester"}' }],
+      },
+      notes: "Focus on API chunks and presign routes.",
+      providerId,
+      model: "k3.1-pro",
+      autoRun: false,
+    });
+
+    const caseB = await backend.cases.createCase({
+      mode: "Red",
+      subject: "Web App",
+      target: "35.252.207.240:8080",
+      providerId,
+      model: "k3.1-pro",
+      autoRun: false,
+    });
+
+    assert.equal(caseA.title, "privatekind.com");
+    assert.equal(caseB.title, "35.252.207.240:8080");
+    assert.equal(caseB.config.target, "http://35.252.207.240:8080");
+    assert.notEqual(caseA.config.workspacePath, caseB.config.workspacePath);
+    assert(
+      caseA.config.workspacePath.startsWith(
+        join(fakeHome, ".drost-studio", "engagements", "privatekind-com-"),
+      ),
+    );
+    assert(
+      caseB.config.workspacePath.startsWith(
+        join(fakeHome, ".drost-studio", "engagements", "35-252-207-240-8080-"),
+      ),
+    );
+
+    const dirStat = await stat(caseA.config.workspacePath);
+    assert.equal(dirStat.mode & 0o777, 0o700);
+    assert.equal(
+      await readFile(
+        join(caseA.config.workspacePath, "auth", "session.json"),
+        "utf8",
+      ),
+      '{"role":"tester"}',
+    );
+
+    // Managed engagement root under ~/.drost-studio/engagements is directly browseable
+    await writeFile(
+      join(caseA.config.workspacePath, "recon.md"),
+      "# Recon Findings\nVerified target headers.\n",
+      "utf8",
+    );
+    const listed = await filesReview.files(backend.cases, caseA.id, "list");
+    assert(listed.entries.some((e) => e.name === "recon.md"));
+
+    // Display brief masks password while compiled LLM prompt includes full methodology + credentials
+    assert(!caseA.question.includes("TOP_SECRET_PASSWORD_991"));
+    assert(caseA.question.includes("operator@privatekind.com"));
+
+    const afterRun = await backend.cases.startRun(caseA.id, {
+      kind: "initial",
+      revision: 1,
+      providerId,
+      model: "k3.1-pro",
+    });
+    const run = afterRun.runs[0];
+    assert.equal(run.status, "completed");
+    assert.deepEqual(run.verifiedRefs, []);
+    assert.deepEqual(run.invalidRefs, []);
+    assert(capturedPrompts[0].includes("# Authorized Penetration Test Engagement"));
+    assert(capturedPrompts[0].includes("TARGET: https://privatekind.com"));
+    assert(capturedPrompts[0].includes("APPROVED ORIGIN SCOPE: https://privatekind.com"));
+    assert(capturedPrompts[0].includes("Only attack https://privatekind.com"));
+    assert(capturedPrompts[0].includes("TOP_SECRET_PASSWORD_991"));
+    assert(capturedPrompts[0].includes("./auth/session.json"));
+    assert(capturedPrompts[0].includes("Focus on API chunks and presign routes."));
+    assert(!capturedPrompts[0].includes("FROZEN EVIDENCE VIEW"));
+  } finally {
+    await backend.cases.shutdown();
+    server.close();
+    server.closeAllConnections();
+    await rm(root, { recursive: true, force: true });
+  }
+});

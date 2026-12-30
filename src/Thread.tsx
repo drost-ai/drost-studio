@@ -558,7 +558,7 @@ export function AuditSummary({ c }: { c: CaseDetail }) {
       {c.runs.map((r) => (
         <div key={r.id}>
           <span className="code">
-            {c.mode === "Coding" ? "Turn" : `E${r.revision}`}
+            {c.mode === "Coding" || c.mode === "Red" ? "Turn" : `E${r.revision}`}
           </span>
           <span>
             {r.runtimeName} · {r.model} · {r.kind.replace("_", " ")} ({r.status}
@@ -855,7 +855,7 @@ function LiveRunningTurn({
   toolCalls: ToolCallRecord[];
   activity?: LiveRunActivity;
   hasPendingPermission: boolean;
-  onClickRef: (refId: string) => void;
+  onClickRef?: (refId: string) => void;
 }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -983,7 +983,7 @@ function WorkTraceFold({
   thoughtText: string;
   toolCalls: ToolCallRecord[];
   hasAnswer: boolean;
-  onClickRef: (refId: string) => void;
+  onClickRef?: (refId: string) => void;
 }) {
   const live = run.status === "running";
   const [expanded, setExpanded] = useState(false);
@@ -1118,6 +1118,8 @@ export function Thread({
     c.runs.length,
   );
   const coding = c.mode === "Coding";
+  const red = c.mode === "Red";
+  const workspaceMode = coding || red;
   const locked = c.archived || c.readOnly;
   const active = c.runs.some((r) => r.status === "running");
   const initial = c.runs.find((r) => r.kind === "initial");
@@ -1158,7 +1160,7 @@ export function Thread({
       <div className="lane thread drost-chat" data-mode={c.mode} ref={lane}>
       <TurnScrubber runs={c.runs} lane={lane} liveChunks={liveChunks} />
       <ThreadFind lane={lane} />
-      {!coding && c.runs.length === 0 && c.question && (
+      {!workspaceMode && c.runs.length === 0 && c.question && (
         <Question
           text={c.question}
           archived={locked}
@@ -1226,7 +1228,7 @@ export function Thread({
               </div>
             </div>
           ) : null
-        ) : (
+        ) : red ? null : (
           <div className="snapshot dc-source">
             <div className="dc-source-line">
               <button
@@ -1411,7 +1413,7 @@ export function Thread({
                   <span className="truncate">
                     {run.runtimeName} · {run.model}
                   </span>
-                  {!coding && <span className="code">E{run.revision}</span>}
+                  {!workspaceMode && <span className="code">E{run.revision}</span>}
                   <div className="grow" />
                   {run.status === "running" && (
                     <button
@@ -1435,7 +1437,7 @@ export function Thread({
                   toolCalls={toolCalls}
                   activity={liveActivity[run.id]}
                   hasPendingPermission={runPermissions.length > 0}
-                  onClickRef={handleOpenRef}
+                  onClickRef={workspaceMode ? undefined : handleOpenRef}
                 />
               ) : (
                 <>
@@ -1448,7 +1450,7 @@ export function Thread({
                     thoughtText={thoughtText}
                     toolCalls={toolCalls}
                     hasAnswer={Boolean(streamedText)}
-                    onClickRef={handleOpenRef}
+                    onClickRef={workspaceMode ? undefined : handleOpenRef}
                   />
                   {settledPartition?.hasChronologicalSegments ? (
                     settledPartition.tailSegments.map((seg) => {
@@ -1458,7 +1460,7 @@ export function Thread({
                             key={seg.id}
                             text={seg.text}
                             streaming={false}
-                            onClickRef={handleOpenRef}
+                            onClickRef={workspaceMode ? undefined : handleOpenRef}
                           />
                         );
                       }
@@ -1486,7 +1488,7 @@ export function Thread({
                     <FormattedDraft
                       text={streamedText}
                       streaming={false}
-                      onClickRef={handleOpenRef}
+                      onClickRef={workspaceMode ? undefined : handleOpenRef}
                     />
                   ) : null}
                 </>
@@ -1522,7 +1524,7 @@ export function Thread({
 
               {run.status === "cancelled" && (
                 <div className="caption mt-small">
-                  {coding
+                  {workspaceMode
                     ? "Stopped by user."
                     : "Stopped by analyst · partial output not committed as finding."}
                 </div>
@@ -1561,7 +1563,7 @@ export function Thread({
                     </time>
                   )}
 
-                  {!coding && run.status === "completed" && (
+                  {!workspaceMode && run.status === "completed" && (
                     <>
                       <span className="dc-foot-sep">·</span>
                       <button
@@ -1616,7 +1618,7 @@ export function Thread({
         );
       })}
 
-      {!coding && (
+      {!workspaceMode && (
         <button
           type="button"
           className="status"

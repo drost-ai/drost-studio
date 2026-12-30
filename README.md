@@ -1,26 +1,31 @@
-# Drost Studio 0.1.0
+# Drost Studio 0.1.0-alpha
 
 Universal workspace for **Red**, **Blue**, and **Coding** cybersecurity agents — powered by **Agent Core Rust (`agent-core-acp`)** over **ACP v1** across your local machine and remote **OpenSSH** VMs.
 
-Trace an agent’s answer back to the exact evidence record it cited. Ask an independent second agent about the same frozen `E<n>` snapshot, execute authorized offensive or defensive workflows on remote VMs without ever copying LLM API keys onto the remote host, and export versioned findings and reports.
+Launch autonomous **Red Agent · Web App** offensive engagements in one click — each isolated inside its own `0700` working directory under `~/.drost-studio/engagements/` — or run **Coding Agent** across local checkouts and remote SSH hosts without ever copying LLM API keys onto the remote machine.
 
 ![Two replies cite a rejected sign-in. The Evidence inspector shows the original event, both replies and the linked finding.](docs/fieldwork-investigation.png)
 
 ## Open the packaged macOS build
 
 ```sh
-open "$HOME/drost/studio-fresh/release/Drost Studio 0.1.0.app"
+open "$HOME/drost/studio-fresh/release/Drost Studio 0.1.0-alpha.app"
 ```
 
 Or mount the standalone installer image:
 
 ```sh
-open "$HOME/drost/studio-fresh/release/Drost-Studio-0.1.0-arm64.dmg"
+open "$HOME/drost/studio-fresh/release/Drost-Studio-0.1.0-alpha-arm64.dmg"
 ```
 
 This Apple Silicon build owns an isolated `Drost Studio 0.1` profile (`~/Library/Application Support/Drost Studio 0.1`, Chromium partition `persist:studio-01`) so it runs cleanly alongside earlier installations without mutating their databases. No external Node or Rust installation is needed to run the packaged app.
 
-## What’s in Drost Studio 0.1.0
+## What’s in Drost Studio 0.1.0-alpha
+
+- **1-Click Autonomous Red Agent · Web App Engagements:**
+  - Built-in offensive web engagement methodology with automatic `Target URL` scoping, session auto-titling, and structured authentication onboarding (`Unauthenticated`, `Username & Password`, `Bearer / API Token`, `JWT / JSON Token`, `Session Cookies`, `Custom Headers`, and staged `./auth/*` token files).
+  - **Per-Engagement Sandboxed Folders (`~/.drost-studio/engagements/<target>-<id>`):** Every Red engagement gets its own isolated `0700` workspace locally or on a remote SSH VM so downloaded JS bundles, parsers, and exploit artifacts never contaminate across targets.
+  - **Alpha Roadmap Previews:** `Network` & `Appliance` offensive profiles and `Blue Agent` defensive telemetry workflows are marked `Alpha` for upcoming `0.1.x` drops.
 
 - **100% First-Party Drost Architecture:** Built natively on `node:sqlite`, React 19, Electron, and the packaged **Agent Core Rust** kernel over **ACP v1** (`@agentclientprotocol/sdk`).
 - **Local & Remote OpenSSH Execution Across All Disciplines (`Red`, `Blue`, `Coding`):**

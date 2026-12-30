@@ -74,6 +74,8 @@ export function getCompletions(
     };
   }
 
+  if (c.mode === "Coding" || c.mode === "Red") return null;
+
   const snapshot = c.revisions.find((s) => s.revision === c.currentRevision);
   // Prefer ID hits: a matching actor or filename must not push an exact
   // reference below the visible result limit.

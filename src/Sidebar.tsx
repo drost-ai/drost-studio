@@ -647,7 +647,7 @@ function SessionLabel({
         </span>
         {c.parentId && <GitBranch size={11} aria-label="Branch" />}
         {c.muted && <BellOff size={11} aria-label="Muted" />}
-        {c.mode !== "Coding" && (
+        {c.mode === "Blue" && (
           <small className="code">E{c.currentRevision}</small>
         )}
         <DrostModeMark mode={c.mode} size={13} />

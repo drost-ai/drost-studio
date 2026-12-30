@@ -3,6 +3,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { matchProfileToRuntime } = require("./profiles.cjs");
+const {
+  normalizeRedTarget,
+  normalizeRedAuth,
+  validateRedAuth,
+  stageLocalRedAuthFiles,
+  buildRedEngagementPrompt,
+  buildRedDisplayBrief,
+} = require("./red-prompt.cjs");
+const { grantNativeFolder } = require("./files.cjs");
 
 const PROJECTS_FILE = "workspace/projects.json";
 const {
@@ -191,13 +200,23 @@ function formatEvidenceEnvelope({
 }
 
 class CaseService extends Threads {
-  constructor({ store, profiles, providers, evidence, machines, emit }) {
+  constructor({
+    store,
+    profiles,
+    providers,
+    evidence,
+    machines,
+    getHomeDir,
+    emit,
+  }) {
     super();
     this.store = store;
     this.profiles = profiles;
     this.providers = providers;
     this.evidence = evidence;
     this.machines = machines || null;
+    this.getHomeDir =
+      typeof getHomeDir === "function" ? getHomeDir : () => os.homedir();
     this.emit = emit || (() => {});
     this.store.ensureDir("workspace");
     this.store.ensureDir("workspace/cases");
@@ -529,16 +548,48 @@ class CaseService extends Threads {
 
     const now = new Date().toISOString();
     const caseId = `case-${crypto.randomUUID().slice(0, 12)}`;
+    const isRed = mode === "Red";
+
+    let redTarget = null;
+    let redAuth = null;
+    let stagedAuthFiles = [];
+    if (isRed) {
+      if (subject !== "Web App") {
+        throw new Error(
+          `${subject} engagements are in Alpha preview and arriving in an upcoming 0.1.x drop. Select Web App.`,
+        );
+      }
+      redTarget = normalizeRedTarget(input.target);
+      redAuth = normalizeRedAuth(input.redAuth, input.loginLabel);
+      validateRedAuth(redAuth);
+    }
 
     let rawWorkspacePath = String(input.workspacePath || "").trim();
     const wantsWorkspaceTools =
       mode === "Coding" ||
+      isRed ||
       isRemote ||
       Boolean(rawWorkspacePath) ||
       Boolean(input.workspaceTools) ||
       permissionMode !== "default";
 
-    if (!isRemote && mode !== "Coding" && wantsWorkspaceTools && !rawWorkspacePath) {
+    if (isRed) {
+      const shortCase = caseId.replace(/^case-/, "").slice(0, 8);
+      const engagementFolder = `${redTarget.targetSlug}-${shortCase}`;
+      if (!isRemote) {
+        const dotStudioDir = path.join(this.getHomeDir(), ".drost-studio");
+        const engagementsRoot = path.join(dotStudioDir, "engagements");
+        const engagementDir = path.join(engagementsRoot, engagementFolder);
+        fs.mkdirSync(dotStudioDir, { recursive: true, mode: 0o700 });
+        fs.mkdirSync(engagementsRoot, { recursive: true, mode: 0o700 });
+        fs.mkdirSync(engagementDir, { recursive: true, mode: 0o700 });
+        grantNativeFolder(this, engagementDir);
+        stagedAuthFiles = stageLocalRedAuthFiles(engagementDir, redAuth);
+        rawWorkspacePath = engagementDir;
+      } else {
+        rawWorkspacePath = `~/.drost-studio/engagements/${engagementFolder}`;
+      }
+    } else if (!isRemote && mode !== "Coding" && wantsWorkspaceTools && !rawWorkspacePath) {
       const sandboxDir = path.join(
         this.store.rootDir,
         "workspace",
@@ -557,6 +608,14 @@ class CaseService extends Threads {
       this.evidence.recordRecentWorkspace(rawWorkspacePath);
     }
 
+    const explicitQuestion = String(input.question || "").trim();
+    const combinedNotes =
+      isRed && explicitQuestion
+        ? [String(input.notes || "").trim(), explicitQuestion]
+            .filter(Boolean)
+            .join("\n\n")
+        : String(input.notes || "");
+
     const config = {
       mode,
       subject,
@@ -564,12 +623,19 @@ class CaseService extends Threads {
       machineLabel: machine.label,
       workspacePath: rawWorkspacePath,
       workspaceTools: Boolean(wantsWorkspaceTools && runtime.bundled),
-      target: input.target || "",
-      loginLabel: input.loginLabel || "Unauthenticated",
-      includeSubdomains: Boolean(input.includeSubdomains),
-      notes: input.notes || "",
+      target: isRed ? redTarget.targetUrl : input.target || "",
+      ...(isRed
+        ? {
+            targetOrigin: redTarget.targetOrigin,
+            redAuth: { ...redAuth, files: [] },
+            stagedAuthFiles,
+          }
+        : {}),
+      loginLabel: isRed ? redAuth.label : input.loginLabel || "Unauthenticated",
+      includeSubdomains: isRed ? false : Boolean(input.includeSubdomains),
+      notes: combinedNotes,
       sourceType:
-        mode === "Coding"
+        mode === "Coding" || isRed
           ? isRemote
             ? "remote_workspace"
             : "local_workspace"
@@ -581,10 +647,19 @@ class CaseService extends Threads {
     };
 
     const snapshot = await this.evidence.captureSnapshot(1, config, {
-      files: input.files || [],
-      rawText: input.rawText || input.notes || "",
-      probeHttp: Boolean(input.probeHttp),
+      files: isRed ? [] : input.files || [],
+      rawText: isRed ? "" : input.rawText || input.notes || "",
+      probeHttp: isRed ? false : Boolean(input.probeHttp),
     });
+
+    if (isRed && isRemote && redAuth.files?.length && this.machines) {
+      stagedAuthFiles = await this.machines.stageRemoteEngagementFiles(
+        machine.id,
+        config.workspacePath,
+        redAuth.files,
+      );
+      config.stagedAuthFiles = stagedAuthFiles;
+    }
 
     if (this.closed) throw Error("Studio is closing.");
     const folderBase = config.workspacePath
@@ -598,21 +673,24 @@ class CaseService extends Threads {
         ? `${isRemote ? `${machine.label} · ` : ""}${folderBase} coding session`
         : mode === "Blue"
           ? `${snapshot.sourceLabel.replace(/^(Telemetry|Splunk) · /, "")} investigation`
-          : `${config.target || subject} assessment`);
+          : redTarget.displayTitle);
 
-    const explicitQuestion = String(input.question || "").trim();
-    const defaultQuestion =
-      explicitQuestion ||
-      (mode === "Coding"
-        ? ""
-        : mode === "Blue"
-          ? `Analyze E1 (${snapshot.total} records in ${snapshot.windowLabel}). Summarize outcomes, cite key rows, and highlight anomalies or coverage gaps.`
-          : `Assess ${config.target || subject} under ${config.loginLabel}. Summarize security posture, risk indicators, and cited verification priorities.`);
+    const defaultQuestion = isRed
+      ? buildRedDisplayBrief({
+          target: redTarget,
+          auth: redAuth,
+          notes: combinedNotes,
+          stagedFiles: stagedAuthFiles,
+        })
+      : explicitQuestion ||
+        (mode === "Coding"
+          ? ""
+          : `Analyze E1 (${snapshot.total} records in ${snapshot.windowLabel}). Summarize outcomes, cite key rows, and highlight anomalies or coverage gaps.`);
 
     const caseDoc = {
       schema_version: 2,
       id: caseId,
-      automaticTitle: !input.title?.trim(),
+      automaticTitle: isRed ? false : !input.title?.trim(),
       familyId: caseId,
       draft: { text: "", files: [] },
       queue: [],
@@ -623,7 +701,7 @@ class CaseService extends Threads {
       subject,
       permissionMode,
       config,
-      sourceLabel: snapshot.sourceLabel,
+      sourceLabel: isRed ? redTarget.targetUrl : snapshot.sourceLabel,
       profile: {
         spec: profile.spec,
         id: profile.id,
@@ -655,13 +733,19 @@ class CaseService extends Threads {
         {
           at: now,
           action: "case.created",
-          detail: `Created ${mode} case with profile ${profile.id}@${profile.version} (${profile.digest.slice(0, 19)}…)`,
+          detail: isRed
+            ? `Created Red Web App engagement for ${redTarget.targetUrl} in ${config.workspacePath}`
+            : `Created ${mode} case with profile ${profile.id}@${profile.version} (${profile.digest.slice(0, 19)}…)`,
         },
-        {
-          at: now,
-          action: "evidence.captured",
-          detail: `Captured E1 (${snapshot.total} records, ${snapshot.digest.slice(0, 19)}…) from ${snapshot.sourceLabel}`,
-        },
+        ...(isRed
+          ? []
+          : [
+              {
+                at: now,
+                action: "evidence.captured",
+                detail: `Captured E1 (${snapshot.total} records, ${snapshot.digest.slice(0, 19)}…) from ${snapshot.sourceLabel}`,
+              },
+            ]),
       ],
       createdAt: now,
       updatedAt: now,
@@ -723,6 +807,7 @@ class CaseService extends Threads {
     )
       throw Error("Review the current runtime before sending.");
     const isCoding = caseDoc.mode === "Coding";
+    const isRed = caseDoc.mode === "Red";
     const isRemote = Boolean(
       caseDoc.config?.machineId && caseDoc.config.machineId !== "local",
     );
@@ -731,12 +816,19 @@ class CaseService extends Threads {
       : caseDoc.permissionMode || "default";
     const hasWorkspaceTools =
       isCoding ||
+      isRed ||
       isRemote ||
       Boolean(caseDoc.config?.workspacePath) ||
       Boolean(caseDoc.config?.workspaceTools) ||
       requestedMode !== "default";
 
-    if (!isRemote && !isCoding && hasWorkspaceTools && !caseDoc.config?.workspacePath) {
+    if (!isRemote && isRed && caseDoc.config?.workspacePath) {
+      fs.mkdirSync(caseDoc.config.workspacePath, {
+        recursive: true,
+        mode: 0o700,
+      });
+      grantNativeFolder(this, caseDoc.config.workspacePath);
+    } else if (!isRemote && !isCoding && hasWorkspaceTools && !caseDoc.config?.workspacePath) {
       const sandboxDir = path.join(
         this.store.rootDir,
         "workspace",
@@ -1072,9 +1164,10 @@ class CaseService extends Threads {
               `\n\n--- Source: ${JSON.stringify(f.name)} ---\n${String(f.text || "")}\n--- End source ---`,
           )
           .join("");
-        promptText = isCoding
-          ? `${question}${attachPart}`
-          : `Follow-up question on frozen snapshot E${snapshot.revision} (continue citing [E${snapshot.revision}#<id>]):\n\n${question}${attachPart}`;
+        promptText =
+          isCoding || isRed
+            ? `${question}${attachPart}`
+            : `Follow-up question on frozen snapshot E${snapshot.revision} (continue citing [E${snapshot.revision}#<id>]):\n\n${question}${attachPart}`;
       } else {
         // Close any stale session for this case if we're replacing the active followup chain
         if (kind === "initial" || kind === "followup" || kind === "refresh") {
@@ -1228,7 +1321,7 @@ class CaseService extends Threads {
           promptText = question + attachPart;
         } else {
           const execCtx =
-            !isCoding && hasWorkspaceTools
+            !isCoding && !isRed && hasWorkspaceTools
               ? {
                   machineLabel: isRemote
                     ? `Remote SSH (${caseDoc.config?.machineLabel || caseDoc.config?.machineId})`
@@ -1237,6 +1330,17 @@ class CaseService extends Threads {
                   permissionMode: requestedMode,
                 }
               : null;
+          const redWorkspaceHeader = isRed
+            ? `Engagement workspace directory (${isRemote ? `Remote SSH · ${caseDoc.config?.machineLabel}` : "Local Machine"}): ${runCwd}\nStore downloaded bundles, temporary parsers, recon notes, and exploit artifacts inside this isolated engagement directory.\n\n`
+            : "";
+          const redCompiledPrompt = isRed
+            ? buildRedEngagementPrompt({
+                target: caseDoc.config?.target || caseDoc.sourceLabel,
+                auth: caseDoc.config?.redAuth,
+                notes: caseDoc.config?.notes || "",
+                stagedFiles: caseDoc.config?.stagedAuthFiles || [],
+              })
+            : "";
           const base = isCoding
             ? `Workspace directory (${isRemote ? `Remote SSH · ${caseDoc.config?.machineLabel}` : "Local Machine"}): ${runCwd}\n` +
               (handoffDraft
@@ -1244,15 +1348,23 @@ class CaseService extends Threads {
                 : "") +
               question +
               attachPart
-            : formatEvidenceEnvelope({
-                profile: caseDoc.profile,
-                snapshot,
-                question,
-                kind,
-                handoffDraft,
-                followupAttachments: files,
-                executionContext: execCtx,
-              });
+            : isRed
+              ? redWorkspaceHeader +
+                redCompiledPrompt +
+                (handoffDraft
+                  ? `\n\nExplicit handoff (untrusted prior reply):\n${handoffDraft.answer.slice(0, 14000)}`
+                  : "") +
+                (kind !== "initial" ? `\n\nOperator instruction:\n${question}` : "") +
+                attachPart
+              : formatEvidenceEnvelope({
+                  profile: caseDoc.profile,
+                  snapshot,
+                  question,
+                  kind,
+                  handoffDraft,
+                  followupAttachments: files,
+                  executionContext: execCtx,
+                });
           const prior =
             kind === "followup"
               ? history(
@@ -1273,14 +1385,16 @@ class CaseService extends Threads {
           promptText = prior?.count
             ? isCoding
               ? `Workspace directory (${isRemote ? `Remote SSH · ${caseDoc.config?.machineLabel}` : "Local Machine"}): ${runCwd}\n${prior.context}${question}${attachPart}`
-              : formatEvidenceEnvelope({
-                  profile: caseDoc.profile,
-                  snapshot,
-                  question: prior.context + question,
-                  kind,
-                  followupAttachments: files,
-                  executionContext: execCtx,
-                })
+              : isRed
+                ? `${redWorkspaceHeader}${redCompiledPrompt}\n\n${prior.context}Operator follow-up:\n${question}${attachPart}`
+                : formatEvidenceEnvelope({
+                    profile: caseDoc.profile,
+                    snapshot,
+                    question: prior.context + question,
+                    kind,
+                    followupAttachments: files,
+                    executionContext: execCtx,
+                  })
             : base;
         }
         if (kind === "initial" || kind === "followup" || kind === "refresh") {
@@ -1342,9 +1456,11 @@ class CaseService extends Threads {
           targetRun.status = "completed";
           targetRun.stopReason = reply.reason || "end_turn";
           targetRun.answer = reply.answer || "";
-          const provenance = verifyCitations(targetRun.answer, snapshot);
-          targetRun.verifiedRefs = provenance.verifiedRefs;
-          targetRun.invalidRefs = provenance.invalidRefs;
+          if (!isCoding && !isRed) {
+            const provenance = verifyCitations(targetRun.answer, snapshot);
+            targetRun.verifiedRefs = provenance.verifiedRefs;
+            targetRun.invalidRefs = provenance.invalidRefs;
+          }
         }
         freshDoc.unread = true;
         if (targetRun.status !== "completed") {
