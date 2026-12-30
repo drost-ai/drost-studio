@@ -1137,7 +1137,7 @@ function RuntimesProfilesSection({
           ACP Agent Runtimes
         </h3>
         <p className="muted">
-          Drost Studio ships with the Agent Core Rust runtime packaged directly into the distribution and communicates with every runtime over ACP v1 stdio.
+          Drost Studio ships with the Drost Core runtime packaged directly into the distribution and communicates with every runtime over ACP v1 stdio.
         </p>
 
         <ul className="provider-list">
@@ -1263,7 +1263,7 @@ function RuntimesProfilesSection({
                 checked={extUseStudio}
                 onChange={(e) => setExtUseStudio(e.target.checked)}
               />
-              <span>Trust this executable with Studio provider credentials. Requires Agent Core profile startup flags. Local Tess sign-ins are unavailable to external runtimes.</span>
+              <span>Trust this executable with Studio provider credentials. Requires Drost Core profile startup flags. Local Tess sign-ins are unavailable to external runtimes.</span>
             </label>
             <label>Capabilities</label>
             <div className="cap-checks">
@@ -2345,7 +2345,7 @@ function DiagnosticsSection({
           tools.
         </p>
         <div className="diagnostic-row">
-          <span>Bundled runtime · agent-core-acp</span>
+          <span>Bundled runtime · drost-core</span>
           <strong>
             {runtimeStatus.available ? "Available" : "Unavailable"} ·{" "}
             {runtimeStatus.packaged ? "Packaged" : "Staged"}
@@ -2458,7 +2458,7 @@ function MachinesSection({
       await runAction(
         () => studio.testMachine(m.id, { provision: true }),
         (updated) =>
-          `Connected to ${updated.label} (${updated.platform || "SSH"}) — Agent Core Rust staged and SHA-256 verified.`,
+          `Connected to ${updated.label} (${updated.platform || "SSH"}) — Drost Core staged and SHA-256 verified.`,
       );
     } finally {
       setTestingId("");
@@ -2625,7 +2625,7 @@ function MachinesSection({
                         });
                         return created;
                       },
-                      `Imported SSH host "${h.alias}". Click "Test & provision" to stage Agent Core Rust.`,
+                      `Imported SSH host "${h.alias}". Click "Test & provision" to stage Drost Core.`,
                     )
                   }
                 >
@@ -2640,11 +2640,11 @@ function MachinesSection({
       )}
 
       <section className="settings-card">
-        <h3>Multi-Arch Bundled Agent Core Rust Targets</h3>
+        <h3>Multi-Arch Bundled Drost Core Targets</h3>
         <p className="caption">
           Cross-compiled static binaries packaged inside Drost Studio for
           automatic upload &amp; SHA-256 verification into{" "}
-          <code>~/.drost/bin/</code> on remote macOS and Linux VMs.
+          <code>~/.drost-studio/bin/</code> on remote macOS and Linux VMs.
         </p>
         <div className="machines-arch-grid">
           {targets.map((t) => (

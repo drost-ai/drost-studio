@@ -69,7 +69,7 @@ export function SshMachineModal({
     setError("");
     setStatusNote(
       testAndProvision
-        ? "Connecting via OpenSSH, detecting OS/arch, and staging Agent Core Rust…"
+        ? "Connecting via OpenSSH, detecting OS/arch, and staging Drost Core…"
         : "",
     );
     try {
@@ -117,7 +117,7 @@ export function SshMachineModal({
         <div className="ssh-relay-callout">
           <Lock size={14} className="teal" />
           <span>
-            <strong>Zero-Secret SSH Execution:</strong> Agent Core Rust runs
+            <strong>Zero-Secret SSH Execution:</strong> Drost Core runs
             natively on the remote VM while LLM traffic tunnels back through{" "}
             <code>ssh -R 127.0.0.1</code> — your API keys never touch the remote
             machine.
@@ -300,7 +300,7 @@ export function SshMachineModal({
             <span>
               Custom remote ACP path{" "}
               <small className="muted">
-                (optional — leave blank to auto-upload bundled multi-arch Agent Core Rust)
+                (optional — leave blank to auto-upload bundled multi-arch Drost Core)
               </small>
             </span>
             <input
@@ -309,7 +309,7 @@ export function SshMachineModal({
               aria-label="Custom remote ACP path"
               value={remoteRuntimePath}
               onChange={(e) => setRemoteRuntimePath(e.target.value)}
-              placeholder="Auto-provisioned into ~/.drost/bin/agent-core-acp"
+              placeholder="Auto-provisioned into ~/.drost-studio/bin/drost-core"
             />
           </label>
 

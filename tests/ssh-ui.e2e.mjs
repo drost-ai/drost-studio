@@ -257,7 +257,7 @@ try {
   await p.getByText("drost-cloud added").waitFor();
 
   await p.getByRole("tab", { name: "Machines (SSH)" }).click();
-  await p.getByText("Multi-Arch Bundled Agent Core Rust Targets").waitFor();
+  await p.getByText("Multi-Arch Bundled Drost Core Targets").waitFor();
   const archGrid = p.locator(".machines-arch-grid");
   await archGrid.getByText("darwin-arm64").waitFor();
   await archGrid.getByText("linux-x64").waitFor();

@@ -32,6 +32,10 @@ const LEGACY_FAKE_PROJECT_IDS = new Set([
 
 const CITATION_REGEX = /\[?(E\d+#(?:file-\d+|\d{1,4}))\]?/g;
 
+function normalizeRuntimeId(id) {
+  return !id || id === "agent-core-rust" ? "drost-core" : id;
+}
+
 const MAX_TURN_SEGMENTS = 4000;
 
 function appendTurnSegment(segments, kind, value) {
@@ -416,7 +420,7 @@ class CaseService extends Threads {
       profileId: caseDoc.profile.id,
       profileLabel: caseDoc.profile.display.label,
       profileVersion: caseDoc.profile.version,
-      runtimeId: caseDoc.defaultRuntimeId,
+      runtimeId: normalizeRuntimeId(caseDoc.defaultRuntimeId),
       providerId: caseDoc.defaultProviderId,
       model: caseDoc.defaultModel,
       permissionMode: caseDoc.permissionMode || "default",
@@ -443,6 +447,7 @@ class CaseService extends Threads {
   getCase(caseId) {
     const doc = this._readCaseFile(caseId);
     if (!doc) throw new Error("Investigation session was not found.");
+    doc.defaultRuntimeId = normalizeRuntimeId(doc.defaultRuntimeId);
     if (!doc.permissionMode) doc.permissionMode = "default";
     for (const run of doc.runs || []) {
       if (!Array.isArray(run.toolCalls)) run.toolCalls = [];
@@ -510,7 +515,7 @@ class CaseService extends Threads {
       );
     }
 
-    const runtimeId = input.runtimeId || "agent-core-rust";
+    const runtimeId = normalizeRuntimeId(input.runtimeId);
     const runtime = this.profiles.getRuntime(runtimeId);
     if (!runtime) throw new Error("Selected runtime was not found.");
     const match = matchProfileToRuntime(profile, runtime);
@@ -789,8 +794,10 @@ class CaseService extends Threads {
       );
     }
 
-    const runtimeId =
-      options.runtimeId || caseDoc.defaultRuntimeId || "agent-core-rust";
+    const defaultRuntimeId = normalizeRuntimeId(caseDoc.defaultRuntimeId);
+    const runtimeId = normalizeRuntimeId(
+      options.runtimeId || defaultRuntimeId,
+    );
     const runtime = this.profiles.getRuntime(runtimeId);
     if (!runtime) throw new Error("Selected runtime was not found.");
     const match = matchProfileToRuntime(caseDoc.profile, runtime);
@@ -803,7 +810,7 @@ class CaseService extends Threads {
     const isolated = kind === "handoff" || kind === "second_opinion";
     if (
       runtime.referenceOnly ||
-      (!isolated && runtime.id !== caseDoc.defaultRuntimeId)
+      (!isolated && runtime.id !== defaultRuntimeId)
     )
       throw Error("Review the current runtime before sending.");
     const isCoding = caseDoc.mode === "Coding";
@@ -1060,7 +1067,7 @@ class CaseService extends Threads {
     if (
       !isolated &&
       caseDoc.permissionMode !== "default" &&
-      (runtime.id !== caseDoc.defaultRuntimeId ||
+      (runtime.id !== defaultRuntimeId ||
         launch.providerId !== caseDoc.defaultProviderId ||
         launch.model !== caseDoc.defaultModel)
     )
@@ -1548,7 +1555,7 @@ class CaseService extends Threads {
       current.queue?.length
     )
       throw Error(
-        "Change permissions only in idle Agent Core sessions with an empty queue.",
+        "Change permissions only in idle Drost Core sessions with an empty queue.",
       );
     const live = this._caseSessions.get(caseId);
     this.changing.add(caseId);

@@ -148,7 +148,7 @@ async function withStudio(test) {
     if (pkgPath)
       assert.equal(
         await realpath(snapshot.runtime.path),
-        await realpath(resolve(pkgPath, "Contents/Resources/agent-core-acp")),
+        await realpath(resolve(pkgPath, "Contents/Resources/drost-core")),
       );
     result = await test(page, app);
   } finally {

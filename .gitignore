@@ -1,6 +1,11 @@
 node_modules/
 dist/
 release/
+runtime/drost-core
+runtime/darwin-arm64/drost-core
+runtime/darwin-x64/drost-core
+runtime/linux-x64/drost-core
+runtime/linux-arm64/drost-core
 runtime/agent-core-acp
 runtime/darwin-arm64/agent-core-acp
 runtime/darwin-x64/agent-core-acp

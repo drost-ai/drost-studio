@@ -13,5 +13,5 @@
 ## Protocol & Security References
 
 - [Drost AI](https://drost.ai/) — brand and visual system reference. All fonts and assets are bundled locally for offline operation.
-- [Agent Client Protocol (ACP v1)](https://agentclientprotocol.com/protocol/v1/overview) — JSON-RPC stdio session protocol connecting Drost Studio Host to local and remote `agent-core-acp` runtimes and external ACP v1 agents.
+- [Agent Client Protocol (ACP v1)](https://agentclientprotocol.com/protocol/v1/overview) — JSON-RPC stdio session protocol connecting Drost Studio Host to local and remote `drost-core` runtimes and external ACP v1 agents.
 - [MCP Security Best Practices](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices) — trust-boundary guidance informing Studio’s connector and evidence-freezing architecture.

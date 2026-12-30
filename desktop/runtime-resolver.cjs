@@ -104,9 +104,9 @@ function resolveRuntimeForArch(
   if (isPackaged) {
     const candidates = [
       ...(targetArch === hostTargetArch()
-        ? [path.join(resourcesPath, "agent-core-acp")]
+        ? [path.join(resourcesPath, "drost-core")]
         : []),
-      path.join(resourcesPath, "runtimes", targetArch, "agent-core-acp"),
+      path.join(resourcesPath, "runtimes", targetArch, "drost-core"),
     ];
     for (const candidate of candidates) {
       if (isExecutableFile(candidate)) {
@@ -139,10 +139,10 @@ function resolveRuntimeForArch(
       ? { path: process.env.DROST_STUDIO_ACP_BINARY, source: "env-override" }
       : null,
     targetArch === hostTargetArch()
-      ? { path: path.join(root, "runtime", "agent-core-acp"), source: "staged-runtime" }
+      ? { path: path.join(root, "runtime", "drost-core"), source: "staged-runtime" }
       : null,
     {
-      path: path.join(root, "runtime", targetArch, "agent-core-acp"),
+      path: path.join(root, "runtime", targetArch, "drost-core"),
       source: targetArch === hostTargetArch() ? "staged-runtime" : "staged-multiarch",
     },
     meta.rustTarget
@@ -154,7 +154,7 @@ function resolveRuntimeForArch(
             "target",
             meta.rustTarget,
             "release",
-            "agent-core-acp",
+            "drost-core",
           ),
           source: "rust-cross-release",
         }
@@ -167,7 +167,7 @@ function resolveRuntimeForArch(
             "agent-core-rust",
             "target",
             "release",
-            "agent-core-acp",
+            "drost-core",
           ),
           source: "rust-release",
         }
@@ -192,7 +192,7 @@ function resolveRuntimeForArch(
   return {
     arch: targetArch,
     label: meta.label,
-    path: path.join(root, "runtime", targetArch, "agent-core-acp"),
+    path: path.join(root, "runtime", targetArch, "drost-core"),
     packaged: false,
     available: false,
     source: "missing",

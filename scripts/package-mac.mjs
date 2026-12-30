@@ -12,10 +12,16 @@ import {
   lstat,
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+
+async function sha256File(filePath) {
+  const buf = await readFile(filePath);
+  return createHash("sha256").update(buf).digest("hex");
+}
 
 // Stage an explicit allowlist. Never package the checkout, old Vite chunks, or developer files.
 assert.equal(process.platform, "darwin", "Build the Mac distribution on macOS");
@@ -43,11 +49,11 @@ assert(
     assets.some((file) => file.endsWith(".css")),
 );
 
-// Use the staged Rust runtime binary inside studio/runtime/agent-core-acp
-const rust = resolve("runtime/agent-core-acp");
+// Use the staged Drost Core runtime binary inside studio/runtime/drost-core
+const rust = resolve("runtime/drost-core");
 assert(
   existsSync(rust) && (await lstat(rust)).isFile(),
-  "Run `npm run sync:runtime` to stage agent-core-acp before packaging Studio",
+  "Run `npm run sync:runtime` to stage drost-core before packaging Studio",
 );
 
 await bundleJS({
@@ -114,14 +120,14 @@ for (const file of files) {
   await copyFile(file, target);
 }
 
-// Stage multi-arch agent-core-acp binaries for automatic remote SSH provisioning
+// Stage multi-arch drost-core binaries for automatic remote SSH provisioning
 const runtimesStage = join(build, "runtimes");
 for (const arch of ["darwin-arm64", "linux-x64", "linux-arm64"]) {
-  const archSrc = resolve("runtime", arch, "agent-core-acp");
+  const archSrc = resolve("runtime", arch, "drost-core");
   if (existsSync(archSrc) && (await lstat(archSrc)).isFile()) {
     const archDstDir = join(runtimesStage, arch);
     await mkdir(archDstDir, { recursive: true });
-    const archDst = join(archDstDir, "agent-core-acp");
+    const archDst = join(archDstDir, "drost-core");
     await copyFile(archSrc, archDst);
   }
 }
@@ -173,7 +179,8 @@ const dmgStage = join(build, "dmg-root");
 await mkdir(dmgStage, { recursive: true });
 execFileSync("/usr/bin/ditto", [primary, join(dmgStage, `${productName}.app`)]);
 execFileSync("/bin/ln", ["-s", "/Applications", join(dmgStage, "Applications")]);
-const dmgPath = join(release, `Drost-Studio-${version}-${process.arch}.dmg`);
+const dmgName = `Drost-Studio-${version}-${process.arch}.dmg`;
+const dmgPath = join(release, dmgName);
 if (existsSync(dmgPath)) {
   await rm(dmgPath, { force: true });
 }
@@ -192,4 +199,66 @@ execFileSync(
   ],
   { stdio: "inherit" },
 );
+assert(
+  existsSync(dmgPath) && (await lstat(dmgPath)).isFile(),
+  "Failed to create macOS DMG installer",
+);
 console.log("Verified macOS DMG:", dmgPath);
+
+// Assemble ready-to-upload GitHub Release bundle (DMG + multi-arch drost-core binaries + SHA256SUMS.txt + RELEASE_NOTES.md)
+const tag = `v${version}`;
+const ghReleaseDir = join(release, tag);
+await rm(ghReleaseDir, { recursive: true, force: true });
+await mkdir(ghReleaseDir, { recursive: true });
+
+const releaseAssets = [{ src: dmgPath, name: dmgName }];
+for (const arch of ["darwin-arm64", "linux-x64", "linux-arm64"]) {
+  const archSrc = resolve("runtime", arch, "drost-core");
+  if (existsSync(archSrc) && (await lstat(archSrc)).isFile()) {
+    releaseAssets.push({ src: archSrc, name: `drost-core-${arch}` });
+  }
+}
+
+const checksumLines = [];
+for (const item of releaseAssets) {
+  const dst = join(ghReleaseDir, item.name);
+  await copyFile(item.src, dst);
+  const digest = await sha256File(dst);
+  checksumLines.push(`${digest}  ${item.name}`);
+}
+await writeFile(
+  join(ghReleaseDir, "SHA256SUMS.txt"),
+  checksumLines.join("\n") + "\n",
+  "utf8",
+);
+
+const releaseNotes = [
+  `# Drost Studio ${version}`,
+  "",
+  "Universal desktop workspace for **Red**, **Blue**, and **Coding** cybersecurity agents — powered by **Drost Core (`drost-core`)** over **ACP v1** across local machines and remote **OpenSSH** VMs.",
+  "",
+  "## Highlights in `" + version + "`",
+  "- **1-Click Autonomous Red Agent · Web App Engagements:** Built-in offensive web penetration testing methodology, automatic `Target URL` scoping & session auto-titling, and structured authentication onboarding (`Unauthenticated`, `Username & Password`, `Bearer / API Token`, `JWT / JSON Token`, `Session Cookies`, `Custom Headers`, and staged `./auth/*` token files).",
+  "- **Per-Engagement Sandboxed Workspaces:** Every Red engagement runs inside its own isolated `0700` directory under `~/.drost-studio/engagements/<target>-<id>` locally or on a remote OpenSSH VM.",
+  "- **Zero-Secret `ssh -R` Remote Execution & Multi-Arch `drost-core` Provisioning:** Bundles `darwin-arm64`, `linux-x64` (static musl), and `linux-arm64` (static musl) `drost-core` runtimes with automatic SHA-256-verified remote staging and loopback LLM relay (API keys never touch remote hosts).",
+  "- **Coding Agent & Universal Autonomy:** Run `Supervised`, `Auto-accept edits`, or `Full autonomy` across local and remote SSH repositories with CommonMark/GFM streaming, chronological work trace folds, and docked file previews.",
+  "",
+  "## macOS Installation Note (Alpha Ad-Hoc Build)",
+  `1. Open \`${dmgName}\` and drag **Drost Studio.app** to \`/Applications\`.`,
+  "2. Because `" +
+    version +
+    "` is ad-hoc signed prior to Apple Developer ID notarization, clear macOS quarantine once before first launch:",
+  "   ```sh",
+  '   xattr -cr "/Applications/Drost Studio.app"',
+  "   ```",
+  "",
+  "## Release Assets & Checksums",
+  "- `" + dmgName + "` — macOS Apple Silicon (`arm64`) installer (bundles all 3 `drost-core` targets)",
+  "- `drost-core-darwin-arm64`, `drost-core-linux-x64`, `drost-core-linux-arm64` — standalone prebuilt `drost-core` ACP v1 binaries fetched automatically by `npm run sync:runtime` when building from source",
+  "- `SHA256SUMS.txt` — SHA-256 checksums for all release artifacts",
+  "",
+].join("\n");
+await writeFile(join(ghReleaseDir, "RELEASE_NOTES.md"), releaseNotes, "utf8");
+console.log("Prepared GitHub Release assets:", ghReleaseDir);
+
+await rm(build, { recursive: true, force: true });

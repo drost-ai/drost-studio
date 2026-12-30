@@ -134,7 +134,7 @@ const BUILTIN_PROFILES = [
       label: "Drost Coding · Workspace Agent",
     },
     instructions:
-      "Operate directly inside the selected local workspace directory using Agent Core Rust tools (Read, Glob, Grep, Edit, Write, Bash, TodoWrite). Inspect files before modifying them, verify changes when appropriate, and summarize findings and edits clearly.",
+      "Operate directly inside the selected local workspace directory using Drost Core tools (Read, Glob, Grep, Edit, Write, Bash, TodoWrite). Inspect files before modifying them, verify changes when appropriate, and summarize findings and edits clearly.",
     requires: ["workspace.tools.v1"],
     optional: [],
     inputs: { workspace: "workspace.tools.v1" },
@@ -311,8 +311,8 @@ class ProfileRegistry {
   listRuntimes() {
     const bundled = this.getBundledRuntime();
     const firstParty = {
-      id: "agent-core-rust",
-      name: "Agent Core Rust",
+      id: "drost-core",
+      name: "Drost Core",
       protocol: "ACP v1",
       bundled: true,
       available: bundled.available,
@@ -320,7 +320,7 @@ class ProfileRegistry {
       executablePath: bundled.path,
       args: [],
       capabilities: [...ALL_CAPABILITIES],
-      description: "First-party Rust kernel packaged with Drost Studio over private ACP v1 stdio.",
+      description: "First-party Drost Core runtime packaged with Drost Studio over private ACP v1 stdio.",
     };
 
     const doc = this.store.readJson(RUNTIMES_FILE, { schema_version: 1, runtimes: [] });
@@ -369,7 +369,8 @@ class ProfileRegistry {
   }
 
   getRuntime(id) {
-    return this.listRuntimes().find((r) => r.id === id) || null;
+    const normalizedId = id === "agent-core-rust" ? "drost-core" : id;
+    return this.listRuntimes().find((r) => r.id === normalizedId) || null;
   }
 
   addExternalRuntime({ name, command, args = [], capabilities = ALL_CAPABILITIES, useStudioProviders = false }) {

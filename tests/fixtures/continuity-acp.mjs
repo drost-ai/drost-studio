@@ -54,7 +54,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       respond(id, {
         protocolVersion: 1,
         agentInfo: {
-          name: scenario === "bundled" ? "agent-core-acp" : "synthetic",
+          name: scenario === "bundled" ? "drost-core" : "synthetic",
           version: "1",
         },
         agentCapabilities: {

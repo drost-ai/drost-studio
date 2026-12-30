@@ -682,7 +682,7 @@ export function Setup({
           </button>
           <div className="hero-coding-sub">
             <span>
-              Drost Agent Core workspace mode · Read, Glob, Grep, Edit, Write,
+              Drost Core workspace mode · Read, Glob, Grep, Edit, Write,
               Bash, diffs &amp; terminal
             </span>
             {isRemoteMachine ? (

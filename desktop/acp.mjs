@@ -256,8 +256,8 @@ export class AcpSessionRunner {
     if (typeof emit === "function") this.#emit = emit;
     this.info = {
       token: randomUUID(),
-      runtimeId: options.runtimeId || "agent-core-rust",
-      runtimeName: options.runtimeName || "Agent Core Rust",
+      runtimeId: options.runtimeId || "drost-core",
+      runtimeName: options.runtimeName || "Drost Core",
       providerId: options.providerId || "offline",
       profile: options.profileName || "Offline Diagnostic",
       model: options.model || "offline-check",
@@ -583,7 +583,8 @@ export class AcpSessionRunner {
       }
       if (
         this.#expectFirstParty &&
-        (hello.agentInfo?.name !== "agent-core-acp" ||
+        ((hello.agentInfo?.name !== "drost-core" &&
+          hello.agentInfo?.name !== "agent-core-acp") ||
           !capabilities.closeSession)
       ) {
         throw new Error("Unsupported first-party ACP runtime");

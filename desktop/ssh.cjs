@@ -752,7 +752,7 @@ class SshMachineService {
     if (!id || id === "local") {
       const localRt = this.getRuntimeForArch(hostTargetArch());
       if (!localRt?.available) {
-        throw new SshError("runtime_missing", "Local agent-core-acp binary is unavailable.");
+        throw new SshError("runtime_missing", "Local drost-core binary is unavailable.");
       }
       return { executablePath: localRt.path, platform: hostTargetArch(), uploaded: false };
     }
@@ -779,16 +779,16 @@ class SshMachineService {
     if (!artifact || !artifact.available || !artifact.sha256) {
       throw new SshError(
         "cross_runtime_missing",
-        `No staged agent-core-acp binary for remote target "${rec.platform}". Stage runtime/${rec.platform}/agent-core-acp or configure a custom remote ACP path.`,
+        `No staged drost-core binary for remote target "${rec.platform}". Stage runtime/${rec.platform}/drost-core or configure a custom remote ACP path.`,
       );
     }
 
     const sha12 = artifact.sha256.slice(0, 12);
     const checkExistingScript = [
       "set -eu",
-      'BIN_DIR="$HOME/.drost/bin"',
-      `TARGET="$BIN_DIR/agent-core-acp-${sha12}"`,
-      'mkdir -p "$BIN_DIR" && chmod 700 "$HOME/.drost" "$BIN_DIR"',
+      'BIN_DIR="$HOME/.drost-studio/bin"',
+      `TARGET="$BIN_DIR/drost-core-${sha12}"`,
+      'mkdir -p "$BIN_DIR" && chmod 700 "$HOME/.drost-studio" "$BIN_DIR"',
       'if [ -x "$TARGET" ]; then',
       "  if command -v sha256sum >/dev/null 2>&1; then",
       '    GOT="$(sha256sum "$TARGET" | awk \'{print $1}\')"',
@@ -798,7 +798,7 @@ class SshMachineService {
       '    GOT="$(openssl dgst -sha256 "$TARGET" | awk \'{print $NF}\')"',
       "  fi",
       `  if [ "$GOT" = "${artifact.sha256}" ]; then`,
-      '    ln -sf "$TARGET" "$BIN_DIR/agent-core-acp"',
+      '    ln -sf "$TARGET" "$BIN_DIR/drost-core"',
       '    printf "READY:%s\\n" "$TARGET"',
       "    exit 0",
       "  fi",
@@ -827,8 +827,8 @@ class SshMachineService {
       shQuote(
         [
           "set -eu",
-          'BIN_DIR="$HOME/.drost/bin"',
-          `TARGET="$BIN_DIR/agent-core-acp-${sha12}"`,
+          'BIN_DIR="$HOME/.drost-studio/bin"',
+          `TARGET="$BIN_DIR/drost-core-${sha12}"`,
           'TMP="$BIN_DIR/.upload-acp-$$"',
           'trap \'rm -f "$TMP"\' EXIT',
           'cat > "$TMP"',
@@ -842,7 +842,7 @@ class SshMachineService {
           "fi",
           `if [ "$GOT" != "${artifact.sha256}" ]; then echo "SHA256 mismatch" >&2; exit 2; fi`,
           'mv -f "$TMP" "$TARGET"',
-          'ln -sf "$TARGET" "$BIN_DIR/agent-core-acp"',
+          'ln -sf "$TARGET" "$BIN_DIR/drost-core"',
           'printf "UPLOADED:%s\\n" "$TARGET"',
         ].join("\n"),
       ),

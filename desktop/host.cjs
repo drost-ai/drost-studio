@@ -104,7 +104,7 @@ function createStudioBackend({
     emit,
   });
 
-  async function selfTestRuntime(runtimeId = "agent-core-rust") {
+  async function selfTestRuntime(runtimeId = "drost-core") {
     const rt = profiles.getRuntime(runtimeId);
     if (!rt || !rt.available || !rt.executablePath) {
       throw new Error("Selected runtime executable is not available.");

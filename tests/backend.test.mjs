@@ -87,10 +87,13 @@ test("Studio backend: vault encryption, provider probing, portable profile confo
     const status0 = backend.credentials.status(true);
     assert.equal(status0.state, "available");
 
-    // 2. Runtime ACP self-test against staged Rust binary
-    const selfTest = await backend.selfTestRuntime("agent-core-rust");
+    // 2. Runtime ACP self-test against staged Rust binary (including legacy agent-core-rust alias)
+    const selfTest = await backend.selfTestRuntime("drost-core");
     assert.equal(selfTest.ok, true);
-    assert.equal(selfTest.agentName, "agent-core-acp");
+    assert.equal(selfTest.agentName, "drost-core");
+    const legacyAliasSelfTest = await backend.selfTestRuntime("agent-core-rust");
+    assert.equal(legacyAliasSelfTest.ok, true);
+    assert.equal(legacyAliasSelfTest.runtimeId, "drost-core");
 
     // 3. Probe provider /models (filters out embedding & whisper models)
     const badProbe = await backend.providers.probe({

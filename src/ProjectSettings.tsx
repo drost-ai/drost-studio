@@ -16,7 +16,7 @@ import "./project-settings.css";
 
 const modes = ["Red", "Blue", "Coding"] as const;
 const icons = { Red: Crosshair, Blue: Shield, Coding: CodeXml };
-export const STUDIO_RUNTIME = "agent-core-rust";
+export const STUDIO_RUNTIME = "drost-core";
 export const PROJECT_DEFAULTS_CHANGED = "studio:project-defaults-changed";
 
 // ModelChoice.id identifies an exact provider/model pair. Never serialize a
@@ -29,7 +29,10 @@ function onlyIds(value?: SessionDefaults): SessionDefaults {
   const result: SessionDefaults = {};
   for (const key of ["profileId", "runtimeId", "choiceId"] as const) {
     const id = value?.[key];
-    if (typeof id === "string" && id) result[key] = id;
+    if (typeof id === "string" && id) {
+      result[key] =
+        key === "runtimeId" && id === "agent-core-rust" ? "drost-core" : id;
+    }
   }
   return result;
 }
@@ -241,7 +244,7 @@ export function ProjectSettings({
                     });
                   }}
                 >
-                  <option value="">Studio default · Agent Core Rust</option>
+                  <option value="">Studio default · Drost Core</option>
                   {value.runtimeId && !runtime && (
                     <option disabled value={value.runtimeId}>
                       Unavailable runtime

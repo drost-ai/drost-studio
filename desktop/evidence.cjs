@@ -576,7 +576,7 @@ class EvidenceService {
           action: "workspace_root",
           outcome: "Mounted (SSH)",
           exception: false,
-          summary: `Remote SSH workspace (${remote.machineLabel}): ${remote.resolvedPath} (${remote.entries.length} top-level entries visible to Agent Core Rust tools over OpenSSH).`,
+          summary: `Remote SSH workspace (${remote.machineLabel}): ${remote.resolvedPath} (${remote.entries.length} top-level entries visible to Drost Core tools over OpenSSH).`,
         },
         ...remote.entries.map((entry) => ({
           timestamp: capturedAt,
@@ -641,7 +641,7 @@ class EvidenceService {
         action: "workspace_root",
         outcome: "Mounted",
         exception: false,
-        summary: `Local workspace folder: ${workspacePath} (${entries.length} top-level entries visible to Agent Core Rust tools).`,
+        summary: `Local workspace folder: ${workspacePath} (${entries.length} top-level entries visible to Drost Core tools).`,
       },
       ...entries.map((entry) => ({
         timestamp: capturedAt,
@@ -827,7 +827,7 @@ class EvidenceService {
         action: "execution_host",
         outcome: "Remote SSH",
         exception: false,
-        summary: `Remote execution VM: ${config.machineLabel || config.machineId} · Working folder: ${config.workspacePath} (live Agent Core Rust tools over OpenSSH).`,
+        summary: `Remote execution VM: ${config.machineLabel || config.machineId} · Working folder: ${config.workspacePath} (live Drost Core tools over OpenSSH).`,
       });
     } else if (config.workspacePath) {
       rawRows.push({
@@ -836,7 +836,7 @@ class EvidenceService {
         action: "execution_host",
         outcome: "Local Folder",
         exception: false,
-        summary: `Local working folder: ${config.workspacePath} (live Agent Core Rust tools enabled).`,
+        summary: `Local working folder: ${config.workspacePath} (live Drost Core tools enabled).`,
       });
     }
 

@@ -1,6 +1,6 @@
 # Drost Studio 0.1.0-alpha
 
-Universal workspace for **Red**, **Blue**, and **Coding** cybersecurity agents — powered by **Agent Core Rust (`agent-core-acp`)** over **ACP v1** across your local machine and remote **OpenSSH** VMs.
+Universal workspace for **Red**, **Blue**, and **Coding** cybersecurity agents — powered by **Drost Core (`drost-core`)** over **ACP v1** across your local machine and remote **OpenSSH** VMs.
 
 Launch autonomous **Red Agent · Web App** offensive engagements in one click — each isolated inside its own `0700` working directory under `~/.drost-studio/engagements/` — or run **Coding Agent** across local checkouts and remote SSH hosts without ever copying LLM API keys onto the remote machine.
 
@@ -27,11 +27,11 @@ This Apple Silicon build owns an isolated `Drost Studio 0.1` profile (`~/Library
   - **Per-Engagement Sandboxed Folders (`~/.drost-studio/engagements/<target>-<id>`):** Every Red engagement gets its own isolated `0700` workspace locally or on a remote SSH VM so downloaded JS bundles, parsers, and exploit artifacts never contaminate across targets.
   - **Alpha Roadmap Previews:** `Network` & `Appliance` offensive profiles and `Blue Agent` defensive telemetry workflows are marked `Alpha` for upcoming `0.1.x` drops.
 
-- **100% First-Party Drost Architecture:** Built natively on `node:sqlite`, React 19, Electron, and the packaged **Agent Core Rust** kernel over **ACP v1** (`@agentclientprotocol/sdk`).
+- **100% First-Party Drost Architecture:** Built natively on `node:sqlite`, React 19, Electron, and the packaged **Drost Core** runtime over **ACP v1** (`@agentclientprotocol/sdk`).
 - **Local & Remote OpenSSH Execution Across All Disciplines (`Red`, `Blue`, `Coding`):**
   - Connect to any remote offensive or analysis VM using system `/usr/bin/ssh` with ControlMaster multiplexing, `~/.ssh/config` host discovery, Ed25519/RSA identity keys, `ProxyJump` bastions, and encrypted vault passphrases (`SSH_ASKPASS`).
   - **Interactive Folder Browser Modal:** Browse local or remote SSH directories, navigate breadcrumbs, filter folders, and create new engagement directories (`mkdir`) right from **New Session** or **Settings → Machines (SSH)**.
-  - **Multi-Arch Static `agent-core-acp` Provisioning:** Bundles `darwin-arm64`, `linux-x64` (`x86_64-unknown-linux-musl`), and `linux-arm64` (`aarch64-unknown-linux-musl`) binaries and automatically uploads + SHA-256-verifies `~/.drost/bin/agent-core-acp-<sha12>` over OpenSSH.
+  - **Multi-Arch Static `drost-core` Provisioning:** Bundles `darwin-arm64`, `linux-x64` (`x86_64-unknown-linux-musl`), and `linux-arm64` (`aarch64-unknown-linux-musl`) binaries and automatically uploads + SHA-256-verifies `~/.drost-studio/bin/drost-core-<sha12>` over OpenSSH.
   - **Zero-Secret `ssh -R` Loopback LLM Relay:** Remote VMs stream LLM reasoning, prose, and tool calls back through an ephemeral `ssh -R 127.0.0.1` tunnel authenticated with a single-session 256-bit token. Neither Studio vault keys nor local `~/.tess/settings.json` secrets ever touch the remote machine — even air-gapped VMs without outbound internet get full real-time SSE streaming.
 - **Universal Tool Autonomy (`Supervised`, `Auto-accept edits`, `Full autonomy`):**
   - Select your desired autonomy level (`default`, `acceptEdits`, or `bypassPermissions`) at session launch or switch live mid-session in the Composer across **Red**, **Blue**, and **Coding** sessions.
@@ -57,7 +57,7 @@ This Apple Silicon build owns an isolated `Drost Studio 0.1` profile (`~/Library
 
 ## Development, Testing & Packaging
 
-Requires **Node ≥ 24.9.0** (`node:sqlite`). Multi-arch `agent-core-acp` binaries are staged under `runtime/{darwin-arm64,linux-x64,linux-arm64}/agent-core-acp`.
+Requires **Node ≥ 24.9.0** (`node:sqlite`). Multi-arch `drost-core` binaries are staged under `runtime/{darwin-arm64,linux-x64,linux-arm64}/drost-core` (automatically fetched and SHA-256 verified against `runtime/manifest.json` from GitHub Releases by `npm run sync:runtime` when cloning fresh).
 
 ```sh
 npm run build                  # check staged runtime, tsc --noEmit, and vite build

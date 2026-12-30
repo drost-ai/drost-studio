@@ -356,8 +356,8 @@ test(
     assert.equal(tested.runtimeProvisioned, true);
     assert.equal(tested.remoteHome, remoteHome);
 
-    // Confirm binary was uploaded into remoteHome/.drost/bin/agent-core-acp
-    const uploadedBin = join(remoteHome, ".drost", "bin", "agent-core-acp");
+    // Confirm binary was uploaded into remoteHome/.drost-studio/bin/drost-core
+    const uploadedBin = join(remoteHome, ".drost-studio", "bin", "drost-core");
     assert.equal(existsSync(uploadedBin), true);
 
     // 3. Test Remote Folder Browser + mkdir over real OpenSSH
