@@ -431,6 +431,9 @@ function setup(win, entry) {
   handle("providers:updateModel", (name, model) =>
     backend.providers.updateModel(name, model),
   );
+  handle("providers:updateLimits", (name, limits) =>
+    backend.providers.updateLimits(name, limits || {}),
+  );
   handle("providers:replaceKey", (name, apiKey) =>
     backend.providers.replaceKey(name, apiKey),
   );

@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld("studio", {
   testProvider: (name) => invoke("providers:test", name),
   updateProviderModel: (name, model) =>
     invoke("providers:updateModel", name, model),
+  updateProviderLimits: (name, limits) =>
+    invoke("providers:updateLimits", name, limits),
   replaceProviderKey: (name, apiKey) =>
     invoke("providers:replaceKey", name, apiKey),
   removeProvider: (name) => invoke("providers:remove", name),

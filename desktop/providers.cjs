@@ -73,6 +73,92 @@ function isValidModelId(model) {
   );
 }
 
+function parseOptionalTokenLimit(raw, label, min, max) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const text = typeof raw === "string" ? raw.trim().replace(/[,_\s]/g, "") : raw;
+  if (text === "") return null;
+  const num = Number(text);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new ProviderError(
+      "invalid_configuration",
+      `${label} must be a whole number between ${min.toLocaleString("en-US")} and ${max.toLocaleString("en-US")} tokens (or left blank for automatic).`,
+    );
+  }
+  return num;
+}
+
+function normalizeTokenLimits(input = {}) {
+  const maxContextLength = parseOptionalTokenLimit(
+    input.max_context_length,
+    "Context window",
+    8_000,
+    100_000_000,
+  );
+  const maxOutputTokens = parseOptionalTokenLimit(
+    input.max_output_tokens,
+    "Max output tokens",
+    256,
+    1_000_000,
+  );
+  const compactionThresholdTokens = parseOptionalTokenLimit(
+    input.compaction_threshold_tokens,
+    "Compaction threshold",
+    10_000,
+    100_000_000,
+  );
+  if (
+    maxContextLength !== null &&
+    maxOutputTokens !== null &&
+    maxOutputTokens > maxContextLength
+  ) {
+    throw new ProviderError(
+      "invalid_configuration",
+      "Max output tokens cannot exceed the context window.",
+    );
+  }
+  if (
+    maxContextLength !== null &&
+    compactionThresholdTokens !== null &&
+    compactionThresholdTokens > maxContextLength
+  ) {
+    throw new ProviderError(
+      "invalid_configuration",
+      "Compaction threshold cannot exceed the context window.",
+    );
+  }
+  return {
+    max_context_length: maxContextLength,
+    max_output_tokens: maxOutputTokens,
+    compaction_threshold_tokens: compactionThresholdTokens,
+  };
+}
+
+function buildRustLimitFields(rec) {
+  const out = {};
+  if (Number.isInteger(rec?.max_context_length) && rec.max_context_length > 0) {
+    out.maxContextLength = rec.max_context_length;
+  }
+  if (Number.isInteger(rec?.max_output_tokens) && rec.max_output_tokens > 0) {
+    out.maxOutputTokens = rec.max_output_tokens;
+  }
+  if (
+    Number.isInteger(rec?.compaction_threshold_tokens) &&
+    rec.compaction_threshold_tokens > 0
+  ) {
+    out.compactionThresholdTokens = rec.compaction_threshold_tokens;
+  }
+  return out;
+}
+
+function limitsSignature(rec) {
+  const c = Number.isInteger(rec?.max_context_length) ? rec.max_context_length : "";
+  const o = Number.isInteger(rec?.max_output_tokens) ? rec.max_output_tokens : "";
+  const t = Number.isInteger(rec?.compaction_threshold_tokens)
+    ? rec.compaction_threshold_tokens
+    : "";
+  return c || o || t ? `${c}:${o}:${t}` : "";
+}
+
 function classifyHttpAddress(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl.trim() || rawUrl.length > 2048) {
     throw new ProviderError(
@@ -423,6 +509,17 @@ class ProviderService {
         no_auth: Boolean(rec.no_auth),
         allow_private_http: Boolean(rec.allow_private_http),
         managed_key: Boolean(rec.auth?.credentialRef),
+        max_context_length: Number.isInteger(rec.max_context_length)
+          ? rec.max_context_length
+          : null,
+        max_output_tokens: Number.isInteger(rec.max_output_tokens)
+          ? rec.max_output_tokens
+          : null,
+        compaction_threshold_tokens: Number.isInteger(
+          rec.compaction_threshold_tokens,
+        )
+          ? rec.compaction_threshold_tokens
+          : null,
         editable: true,
         selectable: true,
         requiresConsent:
@@ -561,7 +658,15 @@ class ProviderService {
     api_key,
     no_auth = false,
     allow_private_http = false,
+    max_context_length = null,
+    max_output_tokens = null,
+    compaction_threshold_tokens = null,
   }) {
+    const tokenLimits = normalizeTokenLimits({
+      max_context_length,
+      max_output_tokens,
+      compaction_threshold_tokens,
+    });
     const cleanName = String(profile || "").trim();
     if (!isValidProfileName(cleanName)) {
       throw new ProviderError(
@@ -664,6 +769,7 @@ class ProviderService {
         access,
         no_auth: localNoAuth,
         allow_private_http: Boolean(allow_private_http),
+        ...tokenLimits,
         auth: localNoAuth
           ? { kind: "none" }
           : {
@@ -736,6 +842,25 @@ class ProviderService {
     const existing = this._readCatalogs()[name] || [];
     this.saveCatalog(name, [rec.model, ...existing]);
     return { profile: name, model: rec.model };
+  }
+
+  updateLimits(name, payload = {}) {
+    const doc = this._readDoc();
+    const rec = doc.profiles?.[name];
+    if (!rec)
+      throw new ProviderError(
+        "profile_missing",
+        "Provider profile was not found.",
+      );
+    const tokenLimits = normalizeTokenLimits(payload);
+    rec.max_context_length = tokenLimits.max_context_length;
+    rec.max_output_tokens = tokenLimits.max_output_tokens;
+    rec.compaction_threshold_tokens = tokenLimits.compaction_threshold_tokens;
+    this._writeDoc(doc);
+    return {
+      profile: name,
+      ...tokenLimits,
+    };
   }
 
   replaceKey(name, apiKey) {
@@ -957,6 +1082,7 @@ class ProviderService {
       const tessDir = path.join(tempHome, ".tess");
       fs.mkdirSync(tessDir, { mode: 0o700 });
 
+      const limitFields = buildRustLimitFields(rec);
       const rustRecord =
         rec.kind === "anthropic"
           ? {
@@ -967,6 +1093,7 @@ class ProviderService {
                 kind: rec.base_url ? "custom_bearer" : "anthropic_api_key",
                 envVar: "STUDIO_SELECTED_KEY",
               },
+              ...limitFields,
             }
           : {
               kind: "openai",
@@ -978,6 +1105,7 @@ class ProviderService {
                 kind: rec.base_url ? "custom_bearer" : "openai_api_key",
                 envVar: "STUDIO_SELECTED_KEY",
               },
+              ...limitFields,
             };
 
       const settingsPayload = JSON.stringify({
@@ -1007,6 +1135,7 @@ class ProviderService {
         providerId,
         source: "studio",
         identity: generation(rec),
+        limitsKey: limitsSignature(rec),
         profileName: name,
         model,
         protocol:
@@ -1165,6 +1294,7 @@ class ProviderService {
         providerId,
         source: "studio",
         identity: generation(rec),
+        limitsKey: limitsSignature(rec),
         profileName: name,
         model,
         protocol: relayTarget.protocol,

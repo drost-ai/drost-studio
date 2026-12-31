@@ -110,6 +110,7 @@ function routeKey(runtime, launch, d, snapshot, cwd) {
         cwd,
         d.permissionMode,
         d.contextStart || 0,
+        ...(launch.limitsKey ? [launch.limitsKey] : []),
       ]),
     )
     .digest("hex");

@@ -7,20 +7,20 @@
     "darwin-arm64": {
       "asset": "drost-core-darwin-arm64",
       "rustTarget": "aarch64-apple-darwin",
-      "bytes": 11571888,
-      "sha256": "8114180163bf4b86d26a09bca8e2c9d09bfb95a6c3e6b384f779d3f37b1a9afb"
+      "bytes": 11580928,
+      "sha256": "4829820974d99b727e15bd6f7bda5cd4f3e7aae21a89a478b67f94c12908998e"
     },
     "linux-x64": {
       "asset": "drost-core-linux-x64",
       "rustTarget": "x86_64-unknown-linux-musl",
-      "bytes": 13224616,
-      "sha256": "0e5dc0dcbeeb83fa980ce5f52884c6c3f07b06a82089b46b36558be8c9b54008"
+      "bytes": 13255936,
+      "sha256": "39cd20b7993d010d459d0a71c6f8e90452560ab2d0f9d81514ad9a814ee7d050"
     },
     "linux-arm64": {
       "asset": "drost-core-linux-arm64",
       "rustTarget": "aarch64-unknown-linux-musl",
-      "bytes": 11242184,
-      "sha256": "7f7a72178be637f649b7ec6e5de851f0d3f59664e841c71db5b5818cbe1a56ee"
+      "bytes": 11260392,
+      "sha256": "258a1c74418bfb58d00b34e9578ffe8be5c6e448fb62959fea4d7c58231a9bbb"
     }
   }
 }

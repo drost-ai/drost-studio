@@ -74,8 +74,9 @@ Go to **Settings → Models → Add a provider**:
 2. **Name:** Short profile label (e.g. `kimi`, `anthropic`, `openrouter`, `ollama`).
 3. **Base URL** *(for OpenAI-compatible or Local servers)*: e.g. `https://api.moonshot.ai/v1` or `https://openrouter.ai/api/v1`.
 4. **API key:** Paste your provider secret key *(omitted for keyless local servers)*.
-5. Click **Detect models** to query `/models` at zero token cost and pick a model from the detected catalog (or type any model ID directly), then click **Add provider**.
-6. *(Optional)* Under **Model roles**, set default profiles for **Workspace default**, **Red investigations**, and **Coding agent**—or pick any model per session from the model selector.
+5. Click **Detect models** to query `/models` at zero token cost and pick a model from the detected catalog (or type any model ID directly).
+6. *(Optional)* Tune **Context window** (`128K`, `200K`, `256K`, `1M`), **Max output tokens** (`16K`, `32K`, `64K`, `128K`), and **Compaction threshold** (defaults to **80% of context window** so reasoning + tool calls keep full output headroom)—or edit them anytime via **Limits** on an existing provider. Click **Add provider**.
+7. *(Optional)* Under **Model roles**, set default profiles for **Workspace default**, **Red investigations**, and **Coding agent**—or pick any model per session from the model selector.
 
 ---
 

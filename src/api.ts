@@ -380,6 +380,9 @@ export type StudioProvider = {
   no_auth: boolean;
   allow_private_http: boolean;
   managed_key: boolean;
+  max_context_length: number | null;
+  max_output_tokens: number | null;
+  compaction_threshold_tokens: number | null;
   editable: boolean;
   selectable: boolean;
   requiresConsent: boolean;
@@ -681,12 +684,30 @@ declare global {
         api_key?: string | null;
         no_auth?: boolean;
         allow_private_http?: boolean;
+        max_context_length?: number | string | null;
+        max_output_tokens?: number | string | null;
+        compaction_threshold_tokens?: number | string | null;
       }): Promise<IpcEnvelope<{ profile: string; providerId: string }>>;
       testProvider(name: string): Promise<IpcEnvelope<ConnectionCheck>>;
       updateProviderModel(
         name: string,
         model: string,
       ): Promise<IpcEnvelope<{ profile: string; model: string }>>;
+      updateProviderLimits(
+        name: string,
+        limits: {
+          max_context_length?: number | string | null;
+          max_output_tokens?: number | string | null;
+          compaction_threshold_tokens?: number | string | null;
+        },
+      ): Promise<
+        IpcEnvelope<{
+          profile: string;
+          max_context_length: number | null;
+          max_output_tokens: number | null;
+          compaction_threshold_tokens: number | null;
+        }>
+      >;
       replaceProviderKey(
         name: string,
         apiKey: string,
@@ -929,6 +950,10 @@ export const studio = {
   testProvider: (name: string) => unwrap(window.studio.testProvider(name)),
   updateProviderModel: (name: string, model: string) =>
     unwrap(window.studio.updateProviderModel(name, model)),
+  updateProviderLimits: (
+    name: string,
+    limits: Parameters<typeof window.studio.updateProviderLimits>[1],
+  ) => unwrap(window.studio.updateProviderLimits(name, limits)),
   replaceProviderKey: (name: string, apiKey: string) =>
     unwrap(window.studio.replaceProviderKey(name, apiKey)),
   removeProvider: (name: string) => unwrap(window.studio.removeProvider(name)),

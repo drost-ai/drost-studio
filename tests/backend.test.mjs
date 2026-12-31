@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -536,6 +536,144 @@ test("Red Web App engagement provisions isolated ~/.drost-studio/engagements san
     assert(capturedPrompts[0].includes("./auth/session.json"));
     assert(capturedPrompts[0].includes("Focus on API chunks and presign routes."));
     assert(!capturedPrompts[0].includes("FROZEN EVIDENCE VIEW"));
+  } finally {
+    await backend.cases.shutdown();
+    server.close();
+    server.closeAllConnections();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("provider token & compaction limits persist, propagate to local/SSH configs, and surface redacted HTTP diagnostics", async () => {
+  const root = await mkdtemp(join(tmpdir(), "drost-limits-test-"));
+  const fakeHome = join(root, "home");
+  await mkdir(fakeHome, { recursive: true });
+
+  const server = createServer((_req, res) => {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        error: {
+          message: "max_tokens 99999 exceeds model limit 65536",
+          type: "invalid_request_error",
+        },
+      }),
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+
+  const backend = createStudioBackend({
+    stateDir: join(root, "state"),
+    isPackaged: false,
+    studioRoot: resolve("."),
+    homeDir: fakeHome,
+  });
+
+  try {
+    backend.credentials.status(true);
+
+    // Reject impossible bounds (max_output_tokens > max_context_length)
+    await assert.rejects(
+      () =>
+        backend.providers.add({
+          profile: "bad-limits",
+          kind: "openai_compatible",
+          api_mode: "chat_completions",
+          base_url: baseUrl,
+          model: "k3.2-flash",
+          api_key: "secret-test-key",
+          max_context_length: 131072,
+          max_output_tokens: 200000,
+        }),
+      /cannot exceed the context window/,
+    );
+
+    await backend.providers.add({
+      profile: "kimi-lab",
+      kind: "openai_compatible",
+      api_mode: "chat_completions",
+      base_url: baseUrl,
+      model: "k3.2-flash",
+      api_key: "secret-test-key-xyz",
+      max_context_length: 262144,
+      max_output_tokens: 65536,
+      compaction_threshold_tokens: null,
+    });
+
+    const initialVersion = backend.providers.routeVersion("studio:kimi-lab");
+    const launchA = await backend.providers.prepareAcpLaunch({
+      providerId: "studio:kimi-lab",
+      routeVersion: initialVersion,
+      model: "k3.2-flash",
+      workspaceTools: true,
+    });
+    try {
+      const settingsA = JSON.parse(
+        await readFile(join(launchA.env.HOME, ".tess", "settings.json"), "utf8"),
+      );
+      assert.equal(
+        settingsA.providerProfiles["kimi-lab"].maxContextLength,
+        262144,
+      );
+      assert.equal(
+        settingsA.providerProfiles["kimi-lab"].maxOutputTokens,
+        65536,
+      );
+      assert.equal(
+        settingsA.providerProfiles["kimi-lab"].compactionThresholdTokens,
+        undefined,
+      );
+    } finally {
+      launchA.cleanup();
+    }
+
+    // Inline updateLimits updates limitsKey without invalidating routeVersion
+    const updated = backend.providers.updateLimits("kimi-lab", {
+      max_context_length: "1,000,000",
+      max_output_tokens: "128000",
+      compaction_threshold_tokens: "800000",
+    });
+    assert.equal(updated.max_context_length, 1000000);
+    assert.equal(updated.max_output_tokens, 128000);
+    assert.equal(updated.compaction_threshold_tokens, 800000);
+    assert.equal(
+      backend.providers.routeVersion("studio:kimi-lab"),
+      initialVersion,
+    );
+
+    const relay = await backend.providers.prepareRelayTarget({
+      providerId: "studio:kimi-lab",
+      routeVersion: initialVersion,
+      model: "k3.2-flash",
+    });
+    assert.notEqual(relay.limitsKey, launchA.limitsKey);
+    const remoteProfile = relay.relayTarget.buildRemoteProfile(54321);
+    assert.equal(remoteProfile.maxContextLength, 1000000);
+    assert.equal(remoteProfile.maxOutputTokens, 128000);
+    assert.equal(remoteProfile.compactionThresholdTokens, 800000);
+
+    // End-to-end ACP run against a 400 error surfaces the redacted diagnostic
+    const created = await backend.cases.createCase({
+      mode: "Coding",
+      workspacePath: fakeHome,
+      question: "Say hello",
+      providerId: "studio:kimi-lab",
+      model: "k3.2-flash",
+      autoRun: false,
+    });
+    const failedDoc = await backend.cases.startRun(created.id, {
+      kind: "initial",
+      revision: 1,
+      providerId: "studio:kimi-lab",
+      model: "k3.2-flash",
+    });
+    const failedRun = failedDoc.runs[0];
+    assert.equal(failedRun.status, "failed");
+    assert.match(failedRun.error, /400/);
+    assert.match(failedRun.error, /max_tokens 99999/);
+    assert(!failedRun.error.includes("secret-test-key-xyz"));
   } finally {
     await backend.cases.shutdown();
     server.close();

@@ -345,6 +345,171 @@ type RunFn = <T>(
   done?: string | ((res: T) => string),
 ) => Promise<T | null>;
 
+const CONTEXT_WINDOW_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: "Auto", value: "" },
+  { label: "128K", value: "131072" },
+  { label: "200K", value: "200000" },
+  { label: "256K", value: "262144" },
+  { label: "1M", value: "1000000" },
+];
+
+const MAX_OUTPUT_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: "Auto", value: "" },
+  { label: "16K", value: "16384" },
+  { label: "32K", value: "32768" },
+  { label: "64K", value: "65536" },
+  { label: "128K", value: "128000" },
+];
+
+function formatTokenCountShort(n: number): string {
+  if (n >= 1_000_000 && n % 1_000_000 === 0) return `${n / 1_000_000}M`;
+  if (n >= 1024 && n % 1024 === 0 && (n & (n - 1)) === 0) return `${n / 1024}K`;
+  if (n >= 1000 && n % 1000 === 0) return `${n / 1000}K`;
+  return n.toLocaleString("en-US");
+}
+
+function summarizeProviderLimits(prof: {
+  max_context_length: number | null;
+  max_output_tokens: number | null;
+  compaction_threshold_tokens: number | null;
+}): string {
+  const ctx = prof.max_context_length
+    ? `${formatTokenCountShort(prof.max_context_length)} ctx`
+    : "Auto ctx";
+  const out = prof.max_output_tokens
+    ? `${formatTokenCountShort(prof.max_output_tokens)} out`
+    : "Auto out";
+  const cmp = prof.compaction_threshold_tokens
+    ? prof.max_context_length
+      ? `${Math.round((prof.compaction_threshold_tokens / prof.max_context_length) * 100)}% compact`
+      : `${formatTokenCountShort(prof.compaction_threshold_tokens)} compact`
+    : "80% compact";
+  return `${ctx} · ${out} · ${cmp}`;
+}
+
+function cleanLimitDigits(raw: string): string {
+  return raw.replace(/[,_\s]/g, "").trim();
+}
+
+function ProviderLimitsFields({
+  idPrefix,
+  contextTokens,
+  onContextChange,
+  outputTokens,
+  onOutputChange,
+  compactionTokens,
+  onCompactionChange,
+}: {
+  idPrefix: string;
+  contextTokens: string;
+  onContextChange: (v: string) => void;
+  outputTokens: string;
+  onOutputChange: (v: string) => void;
+  compactionTokens: string;
+  onCompactionChange: (v: string) => void;
+}) {
+  const cleanCtx = cleanLimitDigits(contextTokens);
+  const cleanOut = cleanLimitDigits(outputTokens);
+  const cleanCmp = cleanLimitDigits(compactionTokens);
+  const parsedCtx = Number(cleanCtx);
+  const baseCtx =
+    Number.isInteger(parsedCtx) && parsedCtx >= 8_000 ? parsedCtx : 200_000;
+  const auto80 = Math.round(baseCtx * 0.8);
+
+  const compactionRatioPresets = [
+    { label: "80% (default)", value: "" },
+    { label: "70%", value: String(Math.round(baseCtx * 0.7)) },
+    { label: "85%", value: String(Math.round(baseCtx * 0.85)) },
+    { label: "90%", value: String(Math.round(baseCtx * 0.9)) },
+  ];
+
+  return (
+    <>
+      <label htmlFor={`${idPrefix}-ctx`}>Context window</label>
+      <div className="limits-field-stack">
+        <input
+          id={`${idPrefix}-ctx`}
+          type="text"
+          inputMode="numeric"
+          className="s-input code-input"
+          value={contextTokens}
+          onChange={(e) => onContextChange(e.target.value)}
+          placeholder="Auto (e.g. 200000 or 262144 tokens)"
+        />
+        <div className="preset-chip-row">
+          {CONTEXT_WINDOW_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`preset-chip ${cleanCtx === preset.value ? "active" : ""}`}
+              onClick={() => onContextChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label htmlFor={`${idPrefix}-out`}>Max output tokens</label>
+      <div className="limits-field-stack">
+        <input
+          id={`${idPrefix}-out`}
+          type="text"
+          inputMode="numeric"
+          className="s-input code-input"
+          value={outputTokens}
+          onChange={(e) => onOutputChange(e.target.value)}
+          placeholder="Auto (covers reasoning + tool calls)"
+        />
+        <div className="preset-chip-row">
+          {MAX_OUTPUT_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`preset-chip ${cleanOut === preset.value ? "active" : ""}`}
+              onClick={() => onOutputChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label htmlFor={`${idPrefix}-cmp`}>Compaction threshold</label>
+      <div className="limits-field-stack">
+        <input
+          id={`${idPrefix}-cmp`}
+          type="text"
+          inputMode="numeric"
+          className="s-input code-input"
+          value={compactionTokens}
+          onChange={(e) => onCompactionChange(e.target.value)}
+          placeholder={
+            cleanCtx
+              ? `Default: 80% (${auto80.toLocaleString("en-US")} tokens)`
+              : "Default: 80% of context window"
+          }
+        />
+        <div className="preset-chip-row">
+          {compactionRatioPresets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`preset-chip ${cleanCmp === preset.value ? "active" : ""}`}
+              onClick={() => onCompactionChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <p className="limits-hint">
+          Auto-compacts older messages once input reaches this threshold (80% by default) so reasoning and tool calls always keep full output headroom.
+        </p>
+      </div>
+    </>
+  );
+}
+
 function ModelsSection({
   providers,
   runAction,
@@ -357,6 +522,10 @@ function ModelsSection({
   const [replacingKeyFor, setReplacingKeyFor] = useState<string | null>(null);
   const [editingModelFor, setEditingModelFor] = useState<string | null>(null);
   const [draftModelValue, setDraftModelValue] = useState("");
+  const [editingLimitsFor, setEditingLimitsFor] = useState<string | null>(null);
+  const [draftContextTokens, setDraftContextTokens] = useState("");
+  const [draftOutputTokens, setDraftOutputTokens] = useState("");
+  const [draftCompactionTokens, setDraftCompactionTokens] = useState("");
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
@@ -366,6 +535,9 @@ function ModelsSection({
   const [apiMode, setApiMode] = useState<"responses" | "chat_completions">("responses");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
+  const [newContextTokens, setNewContextTokens] = useState("");
+  const [newOutputTokens, setNewOutputTokens] = useState("");
+  const [newCompactionTokens, setNewCompactionTokens] = useState("");
   const [detectedModels, setDetectedModels] = useState<string[]>([]);
   const [probing, setProbing] = useState(false);
   const [allowPrivateHttp, setAllowPrivateHttp] = useState(false);
@@ -540,6 +712,9 @@ function ModelsSection({
                       {prof.base_url && (
                         <small className="code">{prof.base_url}</small>
                       )}
+                      <span className="pill-badge" title="Token & compaction limits">
+                        {summarizeProviderLimits(prof)}
+                      </span>
                       {prof.roles.map((r) => (
                         <span key={r} className="pill-badge">
                           {r}
@@ -561,10 +736,36 @@ function ModelsSection({
                         className="s-btn"
                         onClick={() => {
                           setEditingModelFor(editingModelFor === prof.name ? null : prof.name);
+                          setEditingLimitsFor(null);
                           setDraftModelValue(prof.model);
                         }}
                       >
                         Model
+                      </button>
+                      <button
+                        type="button"
+                        className="s-btn"
+                        onClick={() => {
+                          if (editingLimitsFor === prof.name) {
+                            setEditingLimitsFor(null);
+                          } else {
+                            setEditingModelFor(null);
+                            setEditingLimitsFor(prof.name);
+                            setDraftContextTokens(
+                              prof.max_context_length ? String(prof.max_context_length) : "",
+                            );
+                            setDraftOutputTokens(
+                              prof.max_output_tokens ? String(prof.max_output_tokens) : "",
+                            );
+                            setDraftCompactionTokens(
+                              prof.compaction_threshold_tokens
+                                ? String(prof.compaction_threshold_tokens)
+                                : "",
+                            );
+                          }
+                        }}
+                      >
+                        Limits
                       </button>
                       {prof.managed_key && (
                         <button
@@ -631,6 +832,59 @@ function ModelsSection({
                       >
                         Cancel
                       </button>
+                    </form>
+                  )}
+
+                  {editingLimitsFor === prof.name && (
+                    <form
+                      className="form-grid inline-limits-panel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void runAction(
+                          () =>
+                            studio.updateProviderLimits(prof.name, {
+                              max_context_length: cleanLimitDigits(draftContextTokens) || null,
+                              max_output_tokens: cleanLimitDigits(draftOutputTokens) || null,
+                              compaction_threshold_tokens:
+                                cleanLimitDigits(draftCompactionTokens) || null,
+                            }),
+                          `Updated token and compaction limits for ${prof.name}.`,
+                        ).then((ok) => ok && setEditingLimitsFor(null));
+                      }}
+                    >
+                      <ProviderLimitsFields
+                        idPrefix={`limits-${prof.name}`}
+                        contextTokens={draftContextTokens}
+                        onContextChange={setDraftContextTokens}
+                        outputTokens={draftOutputTokens}
+                        onOutputChange={setDraftOutputTokens}
+                        compactionTokens={draftCompactionTokens}
+                        onCompactionChange={setDraftCompactionTokens}
+                      />
+                      <span />
+                      <div className="inline-actions">
+                        <button type="submit" className="primary">
+                          Save limits
+                        </button>
+                        <button
+                          type="button"
+                          className="s-btn"
+                          onClick={() => {
+                            setDraftContextTokens("");
+                            setDraftOutputTokens("");
+                            setDraftCompactionTokens("");
+                          }}
+                        >
+                          Reset to auto
+                        </button>
+                        <button
+                          type="button"
+                          className="s-btn"
+                          onClick={() => setEditingLimitsFor(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </form>
                   )}
 
@@ -732,6 +986,10 @@ function ModelsSection({
                   api_key: kind === "local" ? null : apiKey,
                   no_auth: kind === "local",
                   allow_private_http: allowPrivateHttp,
+                  max_context_length: cleanLimitDigits(newContextTokens) || null,
+                  max_output_tokens: cleanLimitDigits(newOutputTokens) || null,
+                  compaction_threshold_tokens:
+                    cleanLimitDigits(newCompactionTokens) || null,
                 }),
               `${name.trim()} added and ready for sessions.`,
             ).then((ok) => {
@@ -741,6 +999,9 @@ function ModelsSection({
                 setBaseUrl("");
                 setDetectedModels([]);
                 setAllowPrivateHttp(false);
+                setNewContextTokens("");
+                setNewOutputTokens("");
+                setNewCompactionTokens("");
               }
             });
           }}
@@ -906,6 +1167,16 @@ function ModelsSection({
               ))}
             </datalist>
           </div>
+
+          <ProviderLimitsFields
+            idPrefix="add-provider"
+            contextTokens={newContextTokens}
+            onContextChange={setNewContextTokens}
+            outputTokens={newOutputTokens}
+            onOutputChange={setNewOutputTokens}
+            compactionTokens={newCompactionTokens}
+            onCompactionChange={setNewCompactionTokens}
+          />
 
           <span />
           <div>

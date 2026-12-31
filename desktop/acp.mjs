@@ -699,9 +699,24 @@ export class AcpSessionRunner {
         !this.closed &&
         error.code !== -32002
       ) {
+        const rawDetail =
+          typeof error?.data?.reason === "string" && error.data.reason.trim()
+            ? error.data.reason.trim()
+            : typeof error?.message === "string" &&
+                error.message.trim() &&
+                error.message.trim() !== "Drost Core turn failed" &&
+                error.message.trim() !== "Internal error"
+              ? error.message.trim()
+              : "";
+        const safeDetail = rawDetail
+          .replace(/[\x00-\x1f\x7f]+/g, " ")
+          .replace(/\s+/g, " ")
+          .slice(0, 480)
+          .trim();
         return {
-          error:
-            "The agent could not complete this turn. Check the model, key, network and context size.",
+          error: safeDetail
+            ? `The agent could not complete this turn: ${safeDetail}`
+            : "The agent could not complete this turn. Check the model, key, network and token limits in Settings -> Providers.",
           ...output(),
         };
       }

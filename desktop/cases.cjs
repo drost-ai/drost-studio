@@ -1006,6 +1006,7 @@ class CaseService extends Threads {
         providerId: relayInfo.providerId,
         source: relayInfo.source,
         identity: relayInfo.identity,
+        limitsKey: relayInfo.limitsKey || "",
         profileName: relayInfo.profileName,
         model: relayInfo.model,
         protocol: remoteSpawn.zeroSecretRelay

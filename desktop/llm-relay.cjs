@@ -228,6 +228,20 @@ function resolveStudioRelayTarget({
         ? "Responses"
         : "Chat Completions";
 
+  const limitFields = {};
+  if (Number.isInteger(record?.max_context_length) && record.max_context_length > 0) {
+    limitFields.maxContextLength = record.max_context_length;
+  }
+  if (Number.isInteger(record?.max_output_tokens) && record.max_output_tokens > 0) {
+    limitFields.maxOutputTokens = record.max_output_tokens;
+  }
+  if (
+    Number.isInteger(record?.compaction_threshold_tokens) &&
+    record.compaction_threshold_tokens > 0
+  ) {
+    limitFields.compactionThresholdTokens = record.compaction_threshold_tokens;
+  }
+
   return {
     profileName: name,
     model,
@@ -244,6 +258,7 @@ function resolveStudioRelayTarget({
           kind: "custom_bearer",
           envVar: "DROST_RELAY_TOKEN",
         },
+        ...limitFields,
       };
     },
   };
