@@ -140,7 +140,8 @@ const [folder] = await packager({
   name: productName,
   appBundleId: "ai.drost.studio",
   appVersion: version,
-  electronVersion: meta.devDependencies.electron,
+  electronVersion:
+    meta.dependencies?.electron || meta.devDependencies?.electron,
   icon: resolve("desktop/Studio.icns"),
   asar: true,
   prune: false,

@@ -19,18 +19,18 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
-    "lucide-react": "1.94.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@electron/packager": "20.3.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.1",
-    "playwright-core": "1.66.1",
-    "prettier": "3.10.3",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "7.1.2",
     "vite": "8.4.4"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3"
   }
 }
