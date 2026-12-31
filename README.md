@@ -44,6 +44,8 @@ npm install
 npm start
 ```
 
+> **Ubuntu 24.04+ note:** If Ubuntu's AppArmor user-namespace policy prompts on first launch, run the one-time `chrome-sandbox` permission command printed by `npm start`, then re-run `npm start`.
+>
 > `npm run build` / `npm start` automatically runs `scripts/sync-runtime.mjs`, which downloads the prebuilt multi-arch `drost-core` binaries from GitHub Releases and verifies their exact pinned SHA-256 digests against [`runtime/manifest.json`](runtime/manifest.json).
 
 ---

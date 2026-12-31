@@ -12,7 +12,7 @@
   "scripts": {
     "sync:runtime": "node scripts/sync-runtime.mjs",
     "build": "node scripts/sync-runtime.mjs && tsc --noEmit && vite build",
-    "start": "npm run build && electron .",
+    "start": "npm run build && node scripts/launch-electron.mjs",
     "dev": "npm start",
     "test": "npm run build && node --test tests/*.test.mjs && node tests/studio.e2e.mjs && node tests/workspace.e2e.mjs && node tests/ssh-ui.e2e.mjs",
     "package:mac": "npm run build && node scripts/package-mac.mjs"
@@ -32,5 +32,8 @@
     "@electron/packager": "20.3.1",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3"
+  },
+  "allowScripts": {
+    "electron": true
   }
 }
