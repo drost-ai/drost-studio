@@ -1805,7 +1805,8 @@ function App() {
                           run.runtimeId !== activeCase.defaultRuntimeId ||
                           run.providerId !== activeCase.defaultProviderId ||
                           run.model !== activeCase.defaultModel ||
-                          run.routeVersion !== activeCase.routeVersion)
+                          (run.routeVersion !== undefined &&
+                            run.routeVersion !== activeCase.routeVersion))
                       )
                         throw Error(
                           "This turn used a different destination or evidence revision. Use Edit in branch to review it before sending.",
@@ -1881,28 +1882,6 @@ function App() {
                     selection: SelectedModel | null,
                     operationId: string,
                   ) => {
-                    const previous = activeCase.runs
-                      .slice(activeCase.contextStart || 0)
-                      .findLast(
-                        (r) =>
-                          r.status === "completed" &&
-                          !["second_opinion", "handoff"].includes(r.kind) &&
-                          r.revision === activeCase.currentRevision,
-                      );
-                    const dest =
-                      selection?.providerId || activeCase.defaultProviderId;
-                    if (
-                      previous &&
-                      dest &&
-                      (previous.providerId !== dest ||
-                        previous.routeVersion !== selection?.routeVersion ||
-                        previous.model !==
-                          (selection?.model || activeCase.defaultModel)) &&
-                      !window.confirm(
-                        `Send to ${dest} · ${selection?.model || activeCase.defaultModel}? A new agent receives the current message and attachments, the scoped evidence and a bounded selection of prior questions and replies. Isolated opinions and previous attachments are excluded. Cancel and use Fresh context to exclude history.`,
-                      )
-                    )
-                      throw Error("Not sent. Your draft is still here.");
                     await studio.submit(activeCase.id, {
                       operationId,
                       routeVersion: selection?.routeVersion,
