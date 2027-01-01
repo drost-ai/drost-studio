@@ -90,7 +90,7 @@ test("new session is single-flight, negotiates flags without grants and submits 
   assert.deepEqual(wire[0].params.clientCapabilities, {});
   assert.deepEqual(wire[0].params.clientInfo, {
     name: "drost-studio",
-    version: "0.1.0-alpha",
+    version: "0.1.1",
   });
   assert.deepEqual(wire[1].params, { cwd, mcpServers: [] });
   const first = runner.prompt(1, "full");

@@ -244,8 +244,9 @@ const releaseNotes = [
   "- **Zero-Secret `ssh -R` Remote Execution & Multi-Arch `drost-core` Provisioning:** Bundles `darwin-arm64`, `linux-x64` (static musl), and `linux-arm64` (static musl) `drost-core` runtimes with automatic SHA-256-verified remote staging and loopback LLM relay (API keys never touch remote hosts).",
   "- **Coding Agent & Universal Autonomy:** Run `Supervised`, `Auto-accept edits`, or `Full autonomy` across local and remote SSH repositories with CommonMark/GFM streaming, chronological work trace folds, and docked file previews.",
   "- **Configurable Model Token & Compaction Limits:** Per-provider presets (`128K`, `200K`, `256K`, `1M` context; `16K`–`128K` max output) with automatic **80% context compaction**, transient provider retries, settled tool-round preservation, and redacted actionable diagnostics.",
+  "- **Full Multi-Turn & Post-Stop Session Continuity:** Live ACP session retention across operator Stop & autonomy toggles, durable native `session/load` disk persistence across app restarts (locally and over OpenSSH), and tool-aware history reconstruction across model switches and branches.",
   "",
-  "## macOS Installation Note (Alpha Ad-Hoc Build)",
+  "## macOS Installation Note (Ad-Hoc Build)",
   `1. Open \`${dmgName}\` and drag **Drost Studio.app** to \`/Applications\`.`,
   "2. Because `" +
     version +

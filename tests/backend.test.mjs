@@ -897,6 +897,67 @@ test("operator Stop, app restart, and model switch all preserve settled multi-to
         reconstructedPayloadStr.includes("SHOWCASE_SORT_PROBE_OK_403"),
       `Model-switch reconstruction must include stopped turn status and tool execution output; got bodies=${seenBodies.length}: ${reconstructedPayloadStr.slice(-600)}`,
     );
+
+    // 5. Edge case: Stop Turn 1 on a new engagement BEFORE any tool call finishes (0 settled tool calls),
+    //    verify Studio drops the 0-message native session and reconstructs the stopped turn cleanly!
+    const earlyStopEngagement = await backend.cases.createCase({
+      mode: "Red",
+      subject: "Web App",
+      target: "https://early.example.test",
+      permissionMode: "bypassPermissions",
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+      autoRun: false,
+    });
+    // Inject a simulated stopped initial turn with partial text + unfinished tool call (0 completed tools)
+    const earlyDoc = backend.cases.doc(earlyStopEngagement.id);
+    earlyDoc.runs.push({
+      id: "run-early-0",
+      kind: "initial",
+      revision: 1,
+      snapshotDigest: earlyDoc.revisions[0].digest,
+      profileId: earlyDoc.profile.id,
+      profileDigest: earlyDoc.profile.digest,
+      runtimeId: "drost-core",
+      runtimeName: "Drost Core",
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+      question: "Web App Engagement · https://early.example.test\nAuth: Unauthenticated (black-box)",
+      answer: "Initial TLS check started before user clicked Stop.",
+      thinking: "Preparing curl baseline against early.example.test...",
+      toolCalls: [
+        {
+          id: "tc-unfinished-1",
+          name: "Bash",
+          status: "in_progress",
+          input: { command: "curl -sI https://early.example.test" },
+        },
+      ],
+      status: "cancelled",
+      stopReason: "cancelled",
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+      verifiedRefs: [],
+      invalidRefs: [],
+    });
+    backend.cases.publish(earlyDoc);
+
+    const afterEarlyFollowup = await backend.cases.startRun(earlyStopEngagement.id, {
+      kind: "followup",
+      question: "What was happening right before Stop?",
+      revision: 1,
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+    });
+    const earlyRun2 = afterEarlyFollowup.runs[1];
+    assert.equal(earlyRun2.status, "completed");
+    assert.equal(earlyRun2.continuity, "Reconstructed");
+    const earlyPayloadStr = JSON.stringify(seenBodies.at(-1).messages);
+    assert(
+      earlyPayloadStr.includes("Initial TLS check started") &&
+        earlyPayloadStr.includes("curl -sI https://early.example.test"),
+      "Early-stop reconstruction must preserve partial answer and in-progress tool command",
+    );
   } finally {
     try {
       holdSecondRound?.end();

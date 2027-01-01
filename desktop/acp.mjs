@@ -569,7 +569,7 @@ export class AcpSessionRunner {
         this.#client.initialize({
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {},
-          clientInfo: { name: "drost-studio", version: "0.1.0-alpha" },
+          clientInfo: { name: "drost-studio", version: "0.1.1" },
         }),
         8000,
         signal,
@@ -743,7 +743,7 @@ export class AcpSessionRunner {
       return;
     this.#busy.stopping = true;
     this.#cancelPendingPermissions();
-    this.#cancelTimer = setTimeout(() => this.#fail(), 5000);
+    this.#cancelTimer = setTimeout(() => this.#fail(), 10000);
     try {
       await this.#client.cancel({ sessionId: this.#sid });
     } catch {

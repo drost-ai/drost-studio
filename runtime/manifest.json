@@ -1,26 +1,26 @@
 {
   "name": "drost-core",
-  "version": "0.1.0-alpha",
-  "releaseTag": "v0.1.0-alpha",
+  "version": "0.1.1",
+  "releaseTag": "v0.1.1",
   "repository": "drost-ai/drost-studio",
   "targets": {
     "darwin-arm64": {
       "asset": "drost-core-darwin-arm64",
       "rustTarget": "aarch64-apple-darwin",
-      "bytes": 11580928,
-      "sha256": "4829820974d99b727e15bd6f7bda5cd4f3e7aae21a89a478b67f94c12908998e"
+      "bytes": 11749008,
+      "sha256": "1a08dedf4d37a571f2078bbc07a1d3df56b8cb9b046e98fc0a7c3f05d276cefa"
     },
     "linux-x64": {
       "asset": "drost-core-linux-x64",
       "rustTarget": "x86_64-unknown-linux-musl",
-      "bytes": 13255936,
-      "sha256": "39cd20b7993d010d459d0a71c6f8e90452560ab2d0f9d81514ad9a814ee7d050"
+      "bytes": 13451064,
+      "sha256": "28e6c73faad1e4ef6e296f21f6067aa84755068d1242b55ae673f99334094376"
     },
     "linux-arm64": {
       "asset": "drost-core-linux-arm64",
       "rustTarget": "aarch64-unknown-linux-musl",
-      "bytes": 11260392,
-      "sha256": "258a1c74418bfb58d00b34e9578ffe8be5c6e448fb62959fea4d7c58231a9bbb"
+      "bytes": 11431424,
+      "sha256": "7172bc3b6b20c41567ba90e8dd9dc5248e0692d71fce39293330f914494a0679"
     }
   }
 }

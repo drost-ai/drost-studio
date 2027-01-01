@@ -1525,19 +1525,20 @@ class CaseService extends Threads {
           }
         }
         freshDoc.unread = true;
-        const runSettledWork =
-          targetRun.status === "completed" ||
-          Boolean(targetRun.answer?.trim()) ||
-          (Array.isArray(targetRun.toolCalls) && targetRun.toolCalls.length > 0);
+        const hasNativeSettledWork = (r) =>
+          r.status === "completed" ||
+          (Array.isArray(r.toolCalls) &&
+            r.toolCalls.some(
+              (tc) => tc.status === "completed" || tc.status === "failed",
+            ));
+        const runSettledWork = hasNativeSettledWork(targetRun);
         const priorSettledRunId = freshDoc.runs
           .filter(
             (r) =>
               r.id !== runId &&
               ["initial", "followup", "refresh"].includes(r.kind) &&
               r.revision === snapshot.revision &&
-              (r.status === "completed" ||
-                Boolean(r.answer?.trim()) ||
-                (Array.isArray(r.toolCalls) && r.toolCalls.length > 0)),
+              hasNativeSettledWork(r),
           )
           .at(-1)?.id;
         const sessionHasSettledWork = runSettledWork || Boolean(priorSettledRunId);

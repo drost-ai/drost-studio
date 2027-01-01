@@ -4,7 +4,7 @@ Universal desktop workspace for **Red**, **Blue**, and **Coding** cybersecurity 
 
 ![Drost Studio running an autonomous web application engagement with structured fingerprinting and exploitation report.](docs/drost-studio-engagement.png)
 
-## Highlights (`0.1.0-alpha`)
+## Highlights (`0.1.1`)
 
 - **1-Click Autonomous Red Agent · Web App Engagements**
   - Built-in offensive web penetration testing methodology with automatic `Target URL` scoping, session auto-titling, and structured authentication onboarding (`Unauthenticated`, `Username & Password`, `Bearer / API Token`, `JWT / JSON Token`, `Session Cookies`, `Custom Headers`, and staged `./auth/*` credential files).
@@ -25,9 +25,9 @@ Universal desktop workspace for **Red**, **Blue**, and **Coding** cybersecurity 
 
 ### Option 1: macOS Installer (`.dmg`, Apple Silicon)
 
-1. Download **`Drost-Studio-0.1.0-alpha-arm64.dmg`** from [GitHub Releases](https://github.com/drost-ai/drost-studio/releases).
+1. Download **`Drost-Studio-0.1.1-arm64.dmg`** from [GitHub Releases](https://github.com/drost-ai/drost-studio/releases).
 2. Open the `.dmg` and drag **Drost Studio.app** into **`/Applications`**.
-3. Clear macOS Gatekeeper quarantine once before first launch *(required for `0.1.0-alpha` ad-hoc signed builds prior to Apple Developer ID notarization)*:
+3. Clear macOS Gatekeeper quarantine once before first launch *(required for `0.1.1` ad-hoc signed builds prior to Apple Developer ID notarization)*:
    ```sh
    xattr -cr "/Applications/Drost Studio.app"
    ```
