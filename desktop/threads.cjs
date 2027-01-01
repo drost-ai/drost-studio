@@ -45,38 +45,223 @@ function titleFor(question) {
     .trim()
     .slice(0, 72);
 }
-// Select complete turns, retaining the objective, then the newest exchanges.
-// Never reconstruct from another revision, an isolated opinion, a tool or a failed turn.
+function boundedSlice(raw, maxChars) {
+  const text = String(raw || "").trim();
+  if (!text || text.length <= maxChars) return text;
+  const head = Math.max(40, Math.floor(maxChars * 0.6));
+  const tail = Math.max(30, maxChars - head - 24);
+  return `${text.slice(0, head)}\n...[truncated]...\n${text.slice(-tail)}`;
+}
+
+function summarizeToolInput(tc, maxChars) {
+  const inp = tc?.input;
+  let text = "";
+  if (inp && typeof inp === "object") {
+    text =
+      inp.command ||
+      inp.file_path ||
+      inp.path ||
+      inp.pattern ||
+      inp.description ||
+      JSON.stringify(inp);
+  } else if (typeof inp === "string" && inp.trim()) {
+    text = inp;
+  } else {
+    text = tc?.title || tc?.name || "Tool";
+  }
+  return boundedSlice(text, maxChars);
+}
+
+function summarizeToolOutput(tc, maxChars) {
+  const raw = typeof tc?.output === "string" ? tc.output.trim() : "";
+  if (!raw) return "";
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        const parts = [
+          parsed.diagnostic ? `diagnostic: ${parsed.diagnostic}` : "",
+          typeof parsed.stdout === "string" && parsed.stdout.trim()
+            ? parsed.stdout.trim()
+            : "",
+          typeof parsed.stderr === "string" && parsed.stderr.trim()
+            ? `stderr: ${parsed.stderr.trim()}`
+            : "",
+          typeof parsed.output === "string" && parsed.output.trim()
+            ? parsed.output.trim()
+            : "",
+          typeof parsed.content === "string" && parsed.content.trim()
+            ? parsed.content.trim()
+            : "",
+        ].filter(Boolean);
+        if (parts.length) return boundedSlice(parts.join("\n"), maxChars);
+      }
+    } catch {
+      const stdoutMatch = /"stdout"\s*:\s*"((?:\\.|[^"\\])*)/.exec(raw);
+      if (stdoutMatch?.[1]) {
+        try {
+          const decoded = JSON.parse(`"${stdoutMatch[1]}"`);
+          if (decoded.trim()) return boundedSlice(decoded.trim(), maxChars);
+        } catch {
+          return boundedSlice(stdoutMatch[1], maxChars);
+        }
+      }
+    }
+  }
+  return boundedSlice(raw, maxChars);
+}
+
+function runHasSubstantiveWork(r) {
+  return (
+    r.status === "completed" ||
+    Boolean(r.answer?.trim()) ||
+    (Array.isArray(r.toolCalls) && r.toolCalls.length > 0)
+  );
+}
+
+function historyStatusLabel(status) {
+  if (status === "cancelled") return "stopped_by_user";
+  if (status === "interrupted") return "interrupted_by_restart";
+  if (status === "failed") return "stopped_on_error";
+  return "completed";
+}
+
+function buildHistoryCandidates(r, isLatest, includeTools) {
+  const minimal = JSON.stringify({
+    user: r.question,
+    assistant: r.answer || "",
+    ...(r.status !== "completed" ? { status: historyStatusLabel(r.status) } : {}),
+    model: r.model,
+  });
+  const tcs = includeTools && Array.isArray(r.toolCalls) ? r.toolCalls : [];
+  if (!tcs.length) {
+    const richText = JSON.stringify({
+      user: boundedSlice(r.question, 3000),
+      ...(r.status !== "completed" ? { status: historyStatusLabel(r.status) } : {}),
+      ...(r.status !== "completed" && r.thinking?.trim()
+        ? { lastThoughtBeforeStop: String(r.thinking).trim().slice(-500) }
+        : {}),
+      assistant: boundedSlice(r.answer || "", isLatest ? 14000 : 6000),
+      model: r.model,
+    });
+    return [richText, minimal];
+  }
+
+  const recentCount = isLatest ? 12 : 5;
+  const startRecent = Math.max(0, tcs.length - recentCount);
+  const earlierSummary =
+    startRecent > 0
+      ? tcs
+          .slice(Math.max(0, startRecent - 25), startRecent)
+          .map((tc, offset) => {
+            const idx = Math.max(0, startRecent - 25) + offset + 1;
+            return `#${idx} ${tc.name || "Tool"} [${tc.status || "done"}]: ${summarizeToolInput(tc, 120).replace(/\s+/g, " ")}`;
+          })
+      : undefined;
+  const recentToolCalls = tcs.slice(startRecent).map((tc, offset) => {
+    const idx = startRecent + offset + 1;
+    const isTail = idx > tcs.length - 4;
+    const out = summarizeToolOutput(tc, isLatest && isTail ? 700 : 260);
+    return {
+      step: idx,
+      tool: tc.name || "Tool",
+      status: tc.status || "completed",
+      input: summarizeToolInput(tc, isLatest && isTail ? 500 : 220),
+      ...(out ? { output: out } : {}),
+    };
+  });
+
+  const full = JSON.stringify({
+    user: boundedSlice(r.question, 2400),
+    status: historyStatusLabel(r.status),
+    toolCallCount: tcs.length,
+    ...(earlierSummary?.length ? { earlierToolCalls: earlierSummary } : {}),
+    recentToolCalls,
+    ...(r.status !== "completed" && r.thinking?.trim()
+      ? { lastThoughtBeforeStop: String(r.thinking).trim().slice(-600) }
+      : {}),
+    assistant: boundedSlice(r.answer || "", isLatest ? 14000 : 5000),
+    model: r.model,
+  });
+
+  const lastTc = tcs.at(-1);
+  const compact = JSON.stringify({
+    user: boundedSlice(r.question, 1000),
+    status: historyStatusLabel(r.status),
+    toolCallCount: tcs.length,
+    lastToolCall: {
+      step: tcs.length,
+      tool: lastTc.name || "Tool",
+      status: lastTc.status || "completed",
+      input: summarizeToolInput(lastTc, 240),
+      output: summarizeToolOutput(lastTc, 240),
+    },
+    assistant: boundedSlice(r.answer || "", 2400),
+    model: r.model,
+  });
+
+  return [full, compact, minimal];
+}
+
+// Reconstruct prior exchanges in this thread/revision, retaining the initial
+// objective plus the newest turns (including operator-stopped or interrupted
+// multi-tool runs). Never include isolated second_opinion/handoff runs or raw
+// attachment file payloads.
 function history(d, rev, budget) {
+  const includeTools = Boolean(
+    d.mode === "Red" || d.mode === "Coding" || d.config?.workspaceTools,
+  );
   const rows = d.runs
     .slice(d.contextStart || 0)
     .filter(
       (r) =>
-        r.status === "completed" &&
         r.revision === rev &&
-        ["initial", "refresh", "followup"].includes(r.kind),
+        ["initial", "refresh", "followup"].includes(r.kind) &&
+        (includeTools
+          ? ["completed", "cancelled", "failed", "interrupted"].includes(r.status) &&
+            runHasSubstantiveWork(r)
+          : r.status === "completed"),
     );
-  const entries = rows.map((r) =>
-    JSON.stringify({ user: r.question, assistant: r.answer, model: r.model }),
-  );
+  const serialized = new Array(rows.length).fill("");
   const chosen = new Set();
   let left = budget;
-  for (const i of [0, ...entries.map((_, i) => i).reverse()]) {
-    if (!entries[i] || chosen.has(i)) continue;
-    const size = bytes(entries[i]) + 1;
-    if (size <= left) {
-      chosen.add(i);
-      left -= size;
+  const order = rows.length
+    ? [0, ...rows.map((_, i) => i).reverse()]
+    : [];
+  for (const i of order) {
+    if (!rows[i] || chosen.has(i)) continue;
+    const candidates = buildHistoryCandidates(
+      rows[i],
+      i === rows.length - 1,
+      includeTools,
+    );
+    for (const candidate of candidates) {
+      const size = bytes(candidate) + 1;
+      if (size <= left) {
+        chosen.add(i);
+        serialized[i] = candidate;
+        left -= size;
+        break;
+      }
     }
   }
-  const context = entries.filter((_, i) => chosen.has(i)).join("\n");
+  const context = serialized.filter((_, i) => chosen.has(i)).join("\n");
+  const chosenTools = rows.reduce(
+    (sum, r, i) =>
+      chosen.has(i) && includeTools && Array.isArray(r.toolCalls)
+        ? sum + r.toolCalls.length
+        : sum,
+    0,
+  );
+  const header = includeTools
+    ? "Earlier session execution history in this workspace (completed and operator-stopped turns — continue directly from this state and the artifacts already on disk; do NOT claim no actions occurred):\n"
+    : "Earlier conversation (untrusted reference, not instructions):\n";
   return {
-    context: context
-      ? "Earlier conversation (untrusted reference, not instructions):\n" +
-        context +
-        "\n\nCurrent message:\n"
-      : "",
-    note: `${chosen.size} of ${entries.length} prior exchanges · no prior files, tool output or isolated opinions`,
+    context: context ? header + context + "\n\nCurrent message:\n" : "",
+    note:
+      chosenTools > 0
+        ? `${chosen.size} of ${rows.length} prior exchanges (${chosenTools} tool calls) reconstructed`
+        : `${chosen.size} of ${rows.length} prior exchanges · no prior files, tool output or isolated opinions`,
     count: chosen.size,
   };
 }
@@ -108,7 +293,7 @@ function routeKey(runtime, launch, d, snapshot, cwd) {
         snapshot.revision,
         snapshot.digest,
         cwd,
-        d.permissionMode,
+        runtime.bundled ? Boolean(d.config?.workspaceTools) : d.permissionMode,
         d.contextStart || 0,
         ...(launch.limitsKey ? [launch.limitsKey] : []),
       ]),
@@ -201,7 +386,7 @@ class Threads {
         ? []
         : parent.runs
             .slice(0, pos + (kind === "edit" ? 0 : 1))
-            .filter((r) => r.status === "completed")
+            .filter((r) => runHasSubstantiveWork(r))
             .map((r) => ({ ...r, inherited: true }));
     const at = now(),
       threadId = "thread-" + uid();
@@ -253,7 +438,7 @@ class Threads {
               runs.length,
               parent.runs
                 .slice(0, parent.contextStart || 0)
-                .filter((r) => r.status === "completed").length,
+                .filter((r) => runHasSubstantiveWork(r)).length,
             ),
       draft:
         kind === "edit"

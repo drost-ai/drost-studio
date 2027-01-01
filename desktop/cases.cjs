@@ -1039,6 +1039,7 @@ class CaseService extends Threads {
         consent: Boolean(options.consent),
         workspaceTools: hasWorkspaceTools,
         permissionMode: requestedMode,
+        sessionStore: Boolean(runtime.bundled),
       });
     } else {
       const baseEnv = { PATH: process.env.PATH || "/usr/bin:/bin" };
@@ -1110,17 +1111,20 @@ class CaseService extends Threads {
     // Second opinion and Handoff ALWAYS open a brand-new isolated ACP process!
     const sessionKey = routeKey(runtime, launch, caseDoc, snapshot, runCwd);
     const primary = ["initial", "followup", "refresh"].includes(kind);
+    const lastSettledPrimaryRunId = caseDoc.runs
+      .filter(
+        (r) =>
+          ["initial", "followup", "refresh"].includes(r.kind) &&
+          r.id !== runId &&
+          (r.status === "completed" ||
+            Boolean(r.answer?.trim()) ||
+            (Array.isArray(r.toolCalls) && r.toolCalls.length > 0)),
+      )
+      .at(-1)?.id;
     const resumeId =
       kind === "followup" &&
       caseDoc.native?.key === sessionKey &&
-      caseDoc.native?.runId ===
-        caseDoc.runs
-          .filter(
-            (r) =>
-              ["initial", "followup", "refresh"].includes(r.kind) &&
-              r.id !== runId,
-          )
-          .at(-1)?.id
+      caseDoc.native?.runId === lastSettledPrimaryRunId
         ? caseDoc.native.id
         : undefined;
     const existingSlot = this._caseSessions.get(caseId);
@@ -1165,6 +1169,13 @@ class CaseService extends Threads {
         sessionSlot.currentRunId = runId;
         runner = sessionSlot.runner;
         job.runner = runner;
+        if (
+          runner.info.permissionMode &&
+          runner.info.permissionMode !== requestedMode &&
+          runner.info.availableModes?.some((m) => m?.id === requestedMode)
+        ) {
+          await runner.setPermissionMode(requestedMode);
+        }
         turnSeq = ++sessionSlot.turnSeq;
         const attachPart = (options.attachments || [])
           .map(
@@ -1193,124 +1204,167 @@ class CaseService extends Threads {
           currentRunId: runId,
         };
 
-        runner = new AcpSessionRunner(
-          spawnCommand,
-          runCwd,
-          {
-            spawnCwd,
-            resumeId,
-            args: launch.args,
-            env: launch.env,
-            cleanup: launch.cleanup,
-            onClose: launch.onClose,
-            expectFirstParty: Boolean(runtime.bundled),
-            runtimeId: runtime.id,
-            runtimeName: runtime.name,
-            providerId: launch.providerId,
-            profileName: launch.profileName,
-            model: launch.model,
-            timeoutMs: launch.source === "offline" ? 300000 : 3600000,
-          },
-          (event) => {
-            const activeRunId = sessionSlot.currentRunId;
-            const activeJob = this.jobs.get(caseId);
-            if (!activeJob || activeJob.runId !== activeRunId || this.closed)
-              return;
-            const live = this._liveRunExtras.get(activeRunId);
-            if (event.type === "plan") {
-              // A reused session's callback outlives its first job. Bind a
-              // snapshot to the executing runner and turn, not just the slot.
-              const active = this._activeRuns.get(activeRunId);
-              if (
-                !live ||
-                activeJob.cancelled ||
-                active?.caseId !== caseId ||
-                active.runner !== runner ||
-                active.turnSeq !== event.id ||
-                event.token !== runner.info.token
-              )
+        const buildRunner = (targetResumeId, withCleanup = true) =>
+          new AcpSessionRunner(
+            spawnCommand,
+            runCwd,
+            {
+              spawnCwd,
+              resumeId: targetResumeId,
+              args: launch.args,
+              env: launch.env,
+              cleanup: withCleanup ? launch.cleanup : undefined,
+              onClose: withCleanup ? launch.onClose : undefined,
+              expectFirstParty: Boolean(runtime.bundled),
+              runtimeId: runtime.id,
+              runtimeName: runtime.name,
+              providerId: launch.providerId,
+              profileName: launch.profileName,
+              model: launch.model,
+              timeoutMs: launch.source === "offline" ? 300000 : 3600000,
+            },
+            (event) => {
+              const activeRunId = sessionSlot.currentRunId;
+              const activeJob = this.jobs.get(caseId);
+              if (!activeJob || activeJob.runId !== activeRunId || this.closed)
                 return;
-              live.plan = event.plan;
+              const live = this._liveRunExtras.get(activeRunId);
+              if (event.type === "plan") {
+                // A reused session's callback outlives its first job. Bind a
+                // snapshot to the executing runner and turn, not just the slot.
+                const active = this._activeRuns.get(activeRunId);
+                if (
+                  !live ||
+                  activeJob.cancelled ||
+                  active?.caseId !== caseId ||
+                  active.runner !== runner ||
+                  active.turnSeq !== event.id ||
+                  event.token !== runner.info.token
+                )
+                  return;
+                live.plan = event.plan;
+                this.checkpoint(activeJob);
+                this.emit({
+                  type: "run_plan",
+                  caseId,
+                  runId: activeRunId,
+                  plan: live.plan,
+                });
+                return;
+              }
               this.checkpoint(activeJob);
-              this.emit({
-                type: "run_plan",
-                caseId,
-                runId: activeRunId,
-                plan: live.plan,
-              });
-              return;
-            }
-            this.checkpoint(activeJob);
-            if (event.type === "chunk") {
-              if (live) {
-                live.answer += event.delta;
-                appendTurnSegment(live.segments, "text", event.delta);
+              if (event.type === "chunk") {
+                if (live) {
+                  live.answer += event.delta;
+                  appendTurnSegment(live.segments, "text", event.delta);
+                }
+                this.emit({
+                  type: "run_chunk",
+                  caseId,
+                  runId: activeRunId,
+                  delta: event.delta,
+                });
+              } else if (event.type === "thought") {
+                if (live) {
+                  live.thinking += event.delta;
+                  appendTurnSegment(live.segments, "thought", event.delta);
+                }
+                this.emit({
+                  type: "run_thought",
+                  caseId,
+                  runId: activeRunId,
+                  delta: event.delta,
+                });
+              } else if (event.type === "tool_call") {
+                if (live && event.toolCall?.id) {
+                  live.toolCalls.set(event.toolCall.id, event.toolCall);
+                  appendTurnSegment(live.segments, "tool", event.toolCall.id);
+                }
+                this.emit({
+                  type: "run_tool_call",
+                  caseId,
+                  runId: activeRunId,
+                  toolCall: event.toolCall,
+                });
+              } else if (event.type === "permission_request") {
+                const request = {
+                  requestId: event.requestId,
+                  caseId,
+                  runId: activeRunId,
+                  toolCall: event.toolCall,
+                  options: event.options,
+                };
+                this._pendingPermissions.set(event.requestId, {
+                  caseId,
+                  runId: activeRunId,
+                  runner,
+                  request,
+                });
+                const pendingDoc = this.doc(caseId);
+                this.publish(pendingDoc);
+                this.emit({
+                  type: "permission_request",
+                  caseId,
+                  runId: activeRunId,
+                  request,
+                });
               }
-              this.emit({
-                type: "run_chunk",
-                caseId,
-                runId: activeRunId,
-                delta: event.delta,
-              });
-            } else if (event.type === "thought") {
-              if (live) {
-                live.thinking += event.delta;
-                appendTurnSegment(live.segments, "thought", event.delta);
-              }
-              this.emit({
-                type: "run_thought",
-                caseId,
-                runId: activeRunId,
-                delta: event.delta,
-              });
-            } else if (event.type === "tool_call") {
-              if (live && event.toolCall?.id) {
-                live.toolCalls.set(event.toolCall.id, event.toolCall);
-                appendTurnSegment(live.segments, "tool", event.toolCall.id);
-              }
-              this.emit({
-                type: "run_tool_call",
-                caseId,
-                runId: activeRunId,
-                toolCall: event.toolCall,
-              });
-            } else if (event.type === "permission_request") {
-              const request = {
-                requestId: event.requestId,
-                caseId,
-                runId: activeRunId,
-                toolCall: event.toolCall,
-                options: event.options,
-              };
-              this._pendingPermissions.set(event.requestId, {
-                caseId,
-                runId: activeRunId,
-                runner,
-                request,
-              });
-              const pendingDoc = this.doc(caseId);
-              this.publish(pendingDoc);
-              this.emit({
-                type: "permission_request",
-                caseId,
-                runId: activeRunId,
-                request,
-              });
-            }
-          },
-        );
+            },
+          );
+
+        runner = buildRunner(resumeId, true);
         sessionSlot.runner = runner;
         job.runner = runner;
-        await runner.start();
+        try {
+          await runner.start();
+        } catch (startErr) {
+          // If a bundled drost-core session file was cleared from disk, fall back
+          // transparently to a fresh session with tool-aware history reconstruction.
+          // External third-party peers keep strict fail-closed session/load behavior.
+          if (resumeId && runtime.bundled && !job.cancelled && !this.closed) {
+            void runner.close();
+            const freshLaunch = isRemote
+              ? launch
+              : await this.providers.prepareAcpLaunch({
+                  providerId,
+                  routeVersion,
+                  model: options.model ?? caseDoc.defaultModel,
+                  mode: caseDoc.mode,
+                  consent: Boolean(options.consent),
+                  workspaceTools: hasWorkspaceTools,
+                  permissionMode: requestedMode,
+                  sessionStore: true,
+                });
+            if (!isRemote && hasWorkspaceTools && freshLaunch.source === "studio") {
+              freshLaunch.env = {
+                ...freshLaunch.env,
+                PATH:
+                  process.env.PATH ||
+                  "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",
+              };
+            }
+            launch = freshLaunch;
+            job.cleanup = launch.cleanup;
+            runner = buildRunner(undefined, true);
+            sessionSlot.runner = runner;
+            job.runner = runner;
+            await runner.start();
+          } else {
+            throw startErr;
+          }
+        }
         if (
           runner.info.permissionMode &&
           runner.info.permissionMode !== requestedMode
         ) {
-          if (requestedMode !== "default")
+          const canSet = runner.info.availableModes?.some(
+            (m) => m?.id === requestedMode,
+          );
+          if (!canSet)
             throw Error(
               "This agent did not confirm the selected permission mode.",
             );
-          await runner.setPermissionMode("default");
+          await runner.setPermissionMode(requestedMode);
         }
         turnSeq = ++this._seq;
         sessionSlot.turnSeq = turnSeq;
@@ -1471,20 +1525,41 @@ class CaseService extends Threads {
           }
         }
         freshDoc.unread = true;
+        const runSettledWork =
+          targetRun.status === "completed" ||
+          Boolean(targetRun.answer?.trim()) ||
+          (Array.isArray(targetRun.toolCalls) && targetRun.toolCalls.length > 0);
+        const priorSettledRunId = freshDoc.runs
+          .filter(
+            (r) =>
+              r.id !== runId &&
+              ["initial", "followup", "refresh"].includes(r.kind) &&
+              r.revision === snapshot.revision &&
+              (r.status === "completed" ||
+                Boolean(r.answer?.trim()) ||
+                (Array.isArray(r.toolCalls) && r.toolCalls.length > 0)),
+          )
+          .at(-1)?.id;
+        const sessionHasSettledWork = runSettledWork || Boolean(priorSettledRunId);
         if (targetRun.status !== "completed") {
           freshDoc.queuePaused = !!freshDoc.queue?.length;
-          if (primary) this.dropSession(caseId);
-        } else if (
+          if (primary && (runner.closed || !sessionHasSettledWork)) {
+            this.dropSession(caseId);
+          }
+        }
+        if (
           primary &&
+          !runner.closed &&
+          sessionHasSettledWork &&
           runner.info.capabilities?.loadSession &&
-          runner.info.sessionId &&
-          !runtime.bundled
-        )
+          runner.info.sessionId
+        ) {
           freshDoc.native = {
             id: runner.info.sessionId,
             key: sessionKey,
-            runId,
+            runId: runSettledWork ? runId : priorSettledRunId,
           };
+        }
         freshDoc.audit.push({
           at: targetRun.completedAt,
           action: `run.${targetRun.status}`,
@@ -1595,7 +1670,9 @@ class CaseService extends Threads {
       } else if (modeId !== "default") {
         d.config.workspaceTools = true;
       }
-      delete d.native;
+      if (!this.profiles.getRuntime(d.defaultRuntimeId)?.bundled || dropStaleNonToolSession) {
+        delete d.native;
+      }
       d.audit.push({
         at: new Date().toISOString(),
         action: "permission.mode",

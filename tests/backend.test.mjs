@@ -681,3 +681,229 @@ test("provider token & compaction limits persist, propagate to local/SSH configs
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("operator Stop, app restart, and model switch all preserve settled multi-tool engagement history", async () => {
+  const root = await mkdtemp(join(tmpdir(), "drost-stop-continuity-"));
+  const fakeHome = join(root, "home");
+  await mkdir(fakeHome, { recursive: true });
+
+  const seenBodies = [];
+  let holdSecondRound = null;
+  let secondRoundStreaming = Promise.withResolvers();
+  let callIndex = 0;
+
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      if (req.url === "/v1/models") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ data: [{ id: "k3.1-pro" }, { id: "k3.2-flash" }] }));
+        return;
+      }
+      const body = JSON.parse(raw);
+      seenBodies.push(body);
+      callIndex += 1;
+
+      if (callIndex === 1) {
+        // Round 1 of Turn 1: emit a Bash tool call
+        const chunk1 = `data: ${JSON.stringify({
+          id: "cmpl-1",
+          object: "chat.completion.chunk",
+          model: body.model,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: "assistant",
+                content: "Probing showcase?sort parameter now.",
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_sqli_1",
+                    type: "function",
+                    function: {
+                      name: "Bash",
+                      arguments: JSON.stringify({
+                        command: "printf 'SHOWCASE_SORT_PROBE_OK_403'",
+                      }),
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`;
+        const chunk2 = `data: ${JSON.stringify({
+          id: "cmpl-1",
+          object: "chat.completion.chunk",
+          model: body.model,
+          choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+        })}\n\ndata: [DONE]\n\n`;
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(chunk1 + chunk2);
+        return;
+      }
+
+      if (callIndex === 2) {
+        // Round 2 of Turn 1 (after Bash tool completed!): stream partial thought & hang until user clicks Stop!
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(
+          `data: ${JSON.stringify({
+            id: "cmpl-2",
+            object: "chat.completion.chunk",
+            model: body.model,
+            choices: [
+              {
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  reasoning_content: "Analyzing showcase?sort probe result before next step...",
+                },
+                finish_reason: null,
+              },
+            ],
+          })}\n\n`,
+        );
+        holdSecondRound = res;
+        secondRoundStreaming.resolve();
+        req.on("close", () => {
+          try {
+            res.end();
+          } catch {}
+        });
+        return;
+      }
+
+      // Subsequent turns (Turn 2 Live, Turn 3 Resumed after restart, Turn 4 Reconstructed after model switch)
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(sseChatCompletion(body.model, `Confirmed prior history on call ${callIndex}.`));
+    });
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+  const stateDir = join(root, "state");
+
+  let backend = createStudioBackend({
+    stateDir,
+    isPackaged: false,
+    studioRoot: resolve("."),
+    homeDir: fakeHome,
+  });
+
+  try {
+    backend.credentials.status(true);
+    await backend.providers.add({
+      profile: "kimi",
+      kind: "openai_compatible",
+      api_mode: "chat_completions",
+      base_url: baseUrl,
+      model: "k3.1-pro",
+      detected_models: ["k3.1-pro", "k3.2-flash"],
+      api_key: "test-key-continuity",
+    });
+
+    const engagement = await backend.cases.createCase({
+      mode: "Red",
+      subject: "Web App",
+      target: "https://a0.dev",
+      permissionMode: "bypassPermissions",
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+      autoRun: false,
+    });
+
+    // 1. Start Turn 1, wait until Tool #1 completes and Round 2 starts streaming, then hit Stop!
+    const turn1Promise = backend.cases.startRun(engagement.id, {
+      kind: "initial",
+      revision: 1,
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+    });
+    await secondRoundStreaming.promise;
+    const stopRes = await backend.cases.stopRun(engagement.id);
+    assert.equal(stopRes.stopped, true);
+    const afterStop = await turn1Promise;
+    assert.equal(afterStop.runs[0].status, "cancelled");
+    assert.equal(afterStop.runs[0].toolCalls.length, 1);
+
+    // 2. Layer 1: Follow-up right after Stop reuses the LIVE drost-core session with full native tool history!
+    const afterLiveFollowup = await backend.cases.startRun(engagement.id, {
+      kind: "followup",
+      question: "What was the last action you took?",
+      revision: 1,
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+    });
+    const run2 = afterLiveFollowup.runs[1];
+    assert.equal(run2.status, "completed");
+    assert.equal(run2.continuity, "Live");
+    const livePayloadStr = JSON.stringify(seenBodies[2].messages);
+    assert(
+      livePayloadStr.includes("SHOWCASE_SORT_PROBE_OK_403"),
+      "Live post-Stop session must retain settled Bash tool call and output",
+    );
+
+    // 3. Layer 2: Shut down Studio completely, reopen from disk, and verify native session/load Resume!
+    await backend.cases.shutdown();
+    backend = createStudioBackend({
+      stateDir,
+      isPackaged: false,
+      studioRoot: resolve("."),
+      homeDir: fakeHome,
+    });
+    backend.credentials.status(true);
+
+    const afterRestartFollowup = await backend.cases.startRun(engagement.id, {
+      kind: "followup",
+      question: "Continue after app restart.",
+      revision: 1,
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+    });
+    const run3 = afterRestartFollowup.runs[2];
+    assert.equal(run3.status, "completed");
+    assert.equal(run3.continuity, "Resumed");
+    const resumedPayloadStr = JSON.stringify(seenBodies[3].messages);
+    assert(
+      resumedPayloadStr.includes("SHOWCASE_SORT_PROBE_OK_403"),
+      "Resumed drost-core session after app restart must retain native Bash tool history",
+    );
+
+    // 4. Layer 3: Switch model (forcing a fresh session + reconstruction) and verify stopped Turn 1 + tool calls are reconstructed!
+    const routeVersion = backend.providers.routeVersion("studio:kimi");
+    backend.cases.updateCase(engagement.id, {
+      defaultProviderId: "studio:kimi",
+      defaultModel: "k3.2-flash",
+      routeVersion,
+    });
+    const afterModelSwitch = await backend.cases.startRun(engagement.id, {
+      kind: "followup",
+      question: "Summarize everything tested so far.",
+      revision: 1,
+      providerId: "studio:kimi",
+      model: "k3.2-flash",
+    });
+    const run4 = afterModelSwitch.runs[3];
+    assert.equal(run4.status, "completed");
+    assert.equal(run4.continuity, "Reconstructed");
+    assert.match(run4.contextNote, /1 tool calls\) reconstructed/);
+    const reconstructedPayloadStr = JSON.stringify(seenBodies.at(-1).messages);
+    assert(
+      reconstructedPayloadStr.includes("stopped_by_user") &&
+        reconstructedPayloadStr.includes("SHOWCASE_SORT_PROBE_OK_403"),
+      `Model-switch reconstruction must include stopped turn status and tool execution output; got bodies=${seenBodies.length}: ${reconstructedPayloadStr.slice(-600)}`,
+    );
+  } finally {
+    try {
+      holdSecondRound?.end();
+    } catch {}
+    await backend.cases.shutdown();
+    server.close();
+    server.closeAllConnections();
+    await rm(root, { recursive: true, force: true });
+  }
+});

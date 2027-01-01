@@ -1275,11 +1275,12 @@ class SshMachineService {
       ? { executablePath: externalCommand, platform: rec.platform || "custom", uploaded: false }
       : await this.ensureRemoteRuntime(machineId);
 
-    // Resolve or create remote working directory
+    // Resolve or create remote working directory + durable ACP session store
     const rawWs = validateRemotePathInput(workspacePath);
     const prepDirScript = [
       "set -eu",
       `REQ=${shQuote(rawWs)}`,
+      'mkdir -p "$HOME/.drost-studio/acp-sessions" && chmod 700 "$HOME/.drost-studio" "$HOME/.drost-studio/acp-sessions" 2>/dev/null || chmod 700 "$HOME/.drost-studio/acp-sessions"',
       'if [ -z "$REQ" ]; then',
       '  mkdir -p "$HOME/.drost/workspaces/default"',
       '  TARGET="$HOME/.drost/workspaces/default"',
@@ -1289,13 +1290,16 @@ class SshMachineService {
       autoCreateWorkspace
         ? 'mkdir -p "$TARGET" && chmod 700 "$HOME/.drost-studio" "$HOME/.drost-studio/engagements" "$TARGET" 2>/dev/null || chmod 700 "$TARGET"'
         : 'test -d "$TARGET"',
-      'cd "$TARGET" && pwd -P',
+      'cd "$TARGET" && printf "%s\\n%s\\n" "$HOME/.drost-studio/acp-sessions" "$(pwd -P)"',
     ].join("\n");
 
     const wsRes = await this._execRemoteScript(rec, prepDirScript, {
       timeoutMs: 15_000,
     });
-    const remoteCwd = wsRes.stdout.trim().split(/\r?\n/).at(-1);
+    const prepLines = wsRes.stdout.trim().split(/\r?\n/).filter(Boolean);
+    const remoteCwd = prepLines.at(-1);
+    const remoteSessionStore =
+      prepLines.length >= 2 ? prepLines.at(-2) : "";
     if (!remoteCwd || !remoteCwd.startsWith("/")) {
       throw new SshError(
         "remote_workspace_missing",
@@ -1381,6 +1385,11 @@ class SshMachineService {
       .map(shQuote)
       .join(" ");
 
+    const sessionStoreExport =
+      !externalCommand && remoteSessionStore && remoteSessionStore.startsWith("/")
+        ? `DROST_ACP_SESSION_STORE=${shQuote(remoteSessionStore)} `
+        : "";
+
     const remoteBootstrap = remoteTempHome
       ? [
           "sh -c",
@@ -1391,11 +1400,11 @@ class SshMachineService {
               'cleanup() { rm -rf "$TMP_HOME" >/dev/null 2>&1 || true; }',
               "trap cleanup EXIT INT TERM HUP",
               `cd ${shQuote(remoteCwd)}`,
-              `HOME="$TMP_HOME" ${quotedExec}`,
+              `HOME="$TMP_HOME" ${sessionStoreExport}${quotedExec}`,
             ].join("\n"),
           ),
         ].join(" ")
-      : `cd ${shQuote(remoteCwd)} && exec ${quotedExec}`;
+      : `cd ${shQuote(remoteCwd)} && exec ${sessionStoreExport ? `env ${sessionStoreExport}` : ""}${quotedExec}`;
 
     let startupCleaned = false;
     const startupCleanup = () => {

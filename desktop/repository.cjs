@@ -120,7 +120,14 @@ function needsRecovery(doc) {
 }
 
 function recover(doc) {
-  if (doc.permissionMode && doc.permissionMode !== "default") delete doc.native;
+  if (
+    doc.permissionMode &&
+    doc.permissionMode !== "default" &&
+    doc.defaultRuntimeId !== "drost-core" &&
+    doc.defaultRuntimeId !== "agent-core-rust"
+  ) {
+    delete doc.native;
+  }
   doc.permissionMode = "default";
   doc.pendingPermissions = [];
   if (doc.queue?.length) doc.queuePaused = true;

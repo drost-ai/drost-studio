@@ -951,6 +951,14 @@ class ProviderService {
     )
       ? selection.permissionMode
       : "default";
+    const sessionStoreEnv =
+      selection.sessionStore === true
+        ? {
+            DROST_ACP_SESSION_STORE: this.store.ensureDir(
+              "workspace/acp-sessions",
+            ),
+          }
+        : {};
     const workspaceFlag = selection.workspaceTools
       ? ["--workspace-tools", "--permission-mode", permMode]
       : [];
@@ -982,7 +990,7 @@ class ProviderService {
         model: "offline-check",
         protocol: "ACP Local",
         args: [...workspaceFlag, "--offline"],
-        env: {},
+        env: { ...sessionStoreEnv },
         cleanup: () => {},
       };
     }
@@ -1032,7 +1040,7 @@ class ProviderService {
         model: entry.model,
         protocol: entry.protocol,
         args,
-        env: { HOME: this.getHomeDir() },
+        env: { HOME: this.getHomeDir(), ...sessionStoreEnv },
         cleanup: () => {},
       };
     }
@@ -1145,7 +1153,7 @@ class ProviderService {
               ? "Responses"
               : "Chat Completions",
         args,
-        env: { HOME: tempHome },
+        env: { HOME: tempHome, ...sessionStoreEnv },
         cleanup,
       };
     }
