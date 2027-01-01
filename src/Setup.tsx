@@ -184,7 +184,7 @@ export function makeInitialSetupDraft({
     machineId: "local",
     workspacePath: connectors.recentWorkspaces?.[0] || "",
     fieldWorkspacePath: "",
-    permissionMode: "default",
+    permissionMode: mode === "Red" ? "bypassPermissions" : "default",
     target,
     loginLabel: firstLogin,
     redAuth: makeDefaultRedAuth(),
@@ -442,7 +442,11 @@ export function Setup({
     ) {
       setPicked({ ...manual, scope: next.projectDefaults });
     } else setPicked(null);
-    onChange({ ...next, ...resetScope, permissionMode: "default" });
+    onChange({
+      ...next,
+      ...resetScope,
+      permissionMode: mode === "Red" ? "bypassPermissions" : "default",
+    });
   };
 
   useEffect(() => {
@@ -1567,9 +1571,15 @@ export function Setup({
                       value={draft.runtimeId}
                       onChange={(e) => {
                         if (manual?.selection.consent) setPicked(null);
+                        const nextRt = runtimes.find(
+                          (rt) => rt.id === e.target.value,
+                        );
                         onChange({
                           runtimeId: e.target.value,
-                          permissionMode: "default",
+                          permissionMode:
+                            nextRt?.bundled && draft.mode === "Red"
+                              ? "bypassPermissions"
+                              : "default",
                         });
                       }}
                     >

@@ -543,13 +543,17 @@ class CaseService extends Threads {
     }
     const isRemote = machine.id !== "local";
 
+    const fallbackPermissionMode =
+      mode === "Red" ? "bypassPermissions" : "default";
     const permissionMode =
       runtime.bundled &&
       ["default", "acceptEdits", "bypassPermissions"].includes(
         input.permissionMode,
       )
         ? input.permissionMode
-        : "default";
+        : runtime.bundled
+          ? fallbackPermissionMode
+          : "default";
 
     const now = new Date().toISOString();
     const caseId = `case-${crypto.randomUUID().slice(0, 12)}`;
@@ -1308,6 +1312,23 @@ class CaseService extends Threads {
                   runId: activeRunId,
                   request,
                 });
+              } else if (
+                event.type === "mode_changed" &&
+                ["default", "acceptEdits", "bypassPermissions"].includes(
+                  event.modeId,
+                )
+              ) {
+                const modeDoc = this.doc(caseId);
+                if (modeDoc.permissionMode !== event.modeId) {
+                  modeDoc.permissionMode = event.modeId;
+                  modeDoc.audit.push({
+                    at: new Date().toISOString(),
+                    action: "permission.mode",
+                    detail: `Session updated mode: ${event.modeId}`,
+                  });
+                  const summary = this.publish(modeDoc);
+                  this.emit({ type: "case_updated", summary, caseId });
+                }
               }
             },
           );

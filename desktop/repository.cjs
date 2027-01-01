@@ -113,22 +113,40 @@ function installSearch(db) {
   return true;
 }
 
+const VALID_PERMISSION_MODES = new Set([
+  "default",
+  "acceptEdits",
+  "bypassPermissions",
+]);
+
 function needsRecovery(doc) {
-  return doc.permissionMode !== "default" || doc.pendingPermissions?.length > 0 ||
+  const externalWithElevatedMode =
+    doc.permissionMode &&
+    doc.permissionMode !== "default" &&
+    Boolean(doc.defaultRuntimeId) &&
+    doc.defaultRuntimeId !== "drost-core" &&
+    doc.defaultRuntimeId !== "agent-core-rust";
+  return (
+    !VALID_PERMISSION_MODES.has(doc.permissionMode) ||
+    externalWithElevatedMode ||
+    doc.pendingPermissions?.length > 0 ||
     (doc.queue?.length > 0 && doc.queuePaused !== true) ||
-    doc.runs?.some((run) => run.status === "running");
+    doc.runs?.some((run) => run.status === "running")
+  );
 }
 
 function recover(doc) {
-  if (
-    doc.permissionMode &&
+  if (!VALID_PERMISSION_MODES.has(doc.permissionMode)) {
+    doc.permissionMode = "default";
+  } else if (
     doc.permissionMode !== "default" &&
+    doc.defaultRuntimeId &&
     doc.defaultRuntimeId !== "drost-core" &&
     doc.defaultRuntimeId !== "agent-core-rust"
   ) {
+    doc.permissionMode = "default";
     delete doc.native;
   }
-  doc.permissionMode = "default";
   doc.pendingPermissions = [];
   if (doc.queue?.length) doc.queuePaused = true;
   for (const run of doc.runs || []) {

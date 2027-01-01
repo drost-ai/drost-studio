@@ -420,7 +420,9 @@ class Threads {
       currentRevision: revision,
       findings: [],
       audit: [],
-      permissionMode: "default",
+      permissionMode: this.profiles.getRuntime(parent.defaultRuntimeId)?.bundled
+        ? parent.permissionMode || "default"
+        : "default",
       pinned: false,
       status: "Active",
       createdAt: at,
@@ -498,7 +500,7 @@ class Threads {
     this.dropSession(id);
     delete d.native;
     d.contextStart = d.runs.length;
-    d.permissionMode = "default";
+    if (folder) d.permissionMode = "default";
     audit(
       d,
       "thread.reset",
@@ -523,7 +525,12 @@ class Threads {
         throw Error("Clear the message queue first.");
       this.dropSession(d.id);
       delete d.native;
-      d.permissionMode = "default";
+      if (
+        patch.defaultRuntimeId !== undefined &&
+        !this.profiles.getRuntime(patch.defaultRuntimeId)?.bundled
+      ) {
+        d.permissionMode = "default";
+      }
     }
     if (
       patch.defaultRuntimeId &&
@@ -559,7 +566,6 @@ class Threads {
         throw Error("Finish queued messages before changing destination.");
       this.dropSession(d.id);
       delete d.native;
-      d.permissionMode = "default";
     }
     if (patch.title?.trim()) d.automaticTitle = false;
     if (patch.retitle) {

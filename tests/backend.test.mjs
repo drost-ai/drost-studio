@@ -873,13 +873,23 @@ test("operator Stop, app restart, and model switch all preserve settled multi-to
       "Resumed drost-core session after app restart must retain native Bash tool history",
     );
 
-    // 4. Layer 3: Switch model (forcing a fresh session + reconstruction) and verify stopped Turn 1 + tool calls are reconstructed!
+    // 4. Layer 3: Switch model (forcing a fresh session + reconstruction) and verify stopped Turn 1 + tool calls are reconstructed AND Full autonomy (bypassPermissions) survives BOTH app restart and model switch!
+    assert.equal(
+      backend.cases.getCase(engagement.id).permissionMode,
+      "bypassPermissions",
+      "App restart must preserve session permissionMode",
+    );
     const routeVersion = backend.providers.routeVersion("studio:kimi");
     backend.cases.updateCase(engagement.id, {
       defaultProviderId: "studio:kimi",
       defaultModel: "k3.2-flash",
       routeVersion,
     });
+    assert.equal(
+      backend.cases.getCase(engagement.id).permissionMode,
+      "bypassPermissions",
+      "Model switch must preserve session permissionMode",
+    );
     const afterModelSwitch = await backend.cases.startRun(engagement.id, {
       kind: "followup",
       question: "Summarize everything tested so far.",
@@ -958,6 +968,23 @@ test("operator Stop, app restart, and model switch all preserve settled multi-to
         earlyPayloadStr.includes("curl -sI https://early.example.test"),
       "Early-stop reconstruction must preserve partial answer and in-progress tool command",
     );
+
+    // 6. Red engagements default to Full autonomy (bypassPermissions) even when permissionMode is omitted,
+    //    and branch/archive/fresh-context preserve it.
+    const defaultRed = await backend.cases.createCase({
+      mode: "Red",
+      subject: "Web App",
+      target: "https://default-autonomy.example.test",
+      providerId: "studio:kimi",
+      model: "k3.1-pro",
+      autoRun: false,
+    });
+    assert.equal(defaultRed.permissionMode, "bypassPermissions");
+    backend.cases.updateCase(defaultRed.id, { archived: true });
+    const unarchived = backend.cases.updateCase(defaultRed.id, { archived: false });
+    assert.equal(unarchived.permissionMode, "bypassPermissions");
+    const branched = backend.cases.branch(engagement.id, "branch");
+    assert.equal(branched.permissionMode, "bypassPermissions");
   } finally {
     try {
       holdSecondRound?.end();

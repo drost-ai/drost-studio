@@ -262,10 +262,10 @@ test("restart preserves partial output and drafts but interrupts, resets authori
   assert.equal(recovered.queuePaused, true);
   assert.deepEqual(recovered.queue, doc.queue);
   assert.deepEqual(recovered.draft, doc.draft);
-  assert.equal(recovered.permissionMode, "default");
+  assert.equal(recovered.permissionMode, "bypassPermissions");
   assert.deepEqual(recovered.pendingPermissions, []);
   assert.deepEqual(restarted.list().find((s) => s.id === doc.id), summarize(recovered));
-  assert.equal(restarted.get("idle").permissionMode, "default");
+  assert.equal(restarted.get("idle").permissionMode, "acceptEdits");
   assert.equal(restarted.get("idle").queuePaused, true);
   assert.equal(restarted.get("idle").runs.length, 0);
   restarted.close();

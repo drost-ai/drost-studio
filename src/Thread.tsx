@@ -499,37 +499,53 @@ function PermissionPromptCard({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="perm-card-actions">
-        {request.options.map((opt) => {
-          const isAllowOnce = opt.kind === "allow_once";
-          const isReject = opt.kind.startsWith("reject");
-          return (
-            <button
-              key={opt.optionId}
-              type="button"
-              disabled={busy}
-              className={
-                isAllowOnce
-                  ? "primary small"
-                  : isReject
-                    ? "s-btn danger"
-                    : "s-btn"
-              }
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  setError("");
-                  await onRespond(request.requestId, opt.optionId);
-                } catch (err) {
-                  setError(describeError(err));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {opt.name}
-            </button>
+        {(() => {
+          const hasAllowAlways = request.options.some(
+            (o) => o.kind === "allow_always",
           );
-        })}
+          const ordered = [...request.options].sort((a, b) => {
+            const rank = (kind: string) =>
+              kind === "allow_always"
+                ? 0
+                : kind === "allow_once"
+                  ? 1
+                  : 2;
+            return rank(a.kind) - rank(b.kind);
+          });
+          return ordered.map((opt) => {
+            const isPrimary = hasAllowAlways
+              ? opt.kind === "allow_always"
+              : opt.kind === "allow_once";
+            const isReject = opt.kind.startsWith("reject");
+            return (
+              <button
+                key={opt.optionId}
+                type="button"
+                disabled={busy}
+                className={
+                  isPrimary
+                    ? "primary small"
+                    : isReject
+                      ? "s-btn danger"
+                      : "s-btn"
+                }
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setError("");
+                    await onRespond(request.requestId, opt.optionId);
+                  } catch (err) {
+                    setError(describeError(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {opt.name}
+              </button>
+            );
+          });
+        })()}
       </div>
     </div>
   );
