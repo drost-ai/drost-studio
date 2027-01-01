@@ -544,7 +544,10 @@ class SshMachineService {
         ? path.join(this.store.rootDir, "settings", "ssh_known_hosts")
         : "");
     if (knownHostsPath) {
-      args.push("-o", `UserKnownHostsFile=${knownHostsPath}`);
+      // OpenSSH splits this value on whitespace, so quote it as one file.
+      // argv_split treats double quotes as quoting and backslash-escapes \ " and '.
+      const quotedKnownHostsPath = `"${knownHostsPath.replace(/[\\"']/g, "\\$&")}"`;
+      args.push("-o", `UserKnownHostsFile=${quotedKnownHostsPath}`);
     }
     if (rec.port && rec.port !== 22) {
       args.push("-p", String(rec.port));
