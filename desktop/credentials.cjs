@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const fs = require("node:fs");
 
 const METADATA_FILE = "settings/credential-store.json";
 const MASTER_KEY_FILE = "private-secrets/master.key";
@@ -89,6 +90,31 @@ class CredentialService {
       const raw = this.store.readBytes(MASTER_KEY_FILE, 256);
       const buf = Buffer.from(raw.toString("utf8").trim(), "base64");
       if (buf.length === 32) return buf;
+      throw new CredentialError(
+        "credential_unavailable",
+        "The credential vault master key is invalid.",
+      );
+    }
+    for (const file of [VAULT_FILE, `${VAULT_FILE}.bak`]) {
+      let stat;
+      try {
+        stat = fs.lstatSync(this.store.resolve(file));
+      } catch (err) {
+        if (err && err.code === "ENOENT") continue;
+        throw err;
+      }
+      const doc =
+        stat.isFile() && !stat.isSymbolicLink()
+          ? this.store.readJson(file, null)
+          : null;
+      const vaultObject =
+        doc !== null && typeof doc === "object" && !Array.isArray(doc);
+      if (!vaultObject || Object.keys(doc.items || {}).length > 0) {
+        throw new CredentialError(
+          "credential_unavailable",
+          "The credential vault master key is missing.",
+        );
+      }
     }
     const key = crypto.randomBytes(32);
     this.store.writeBytes(MASTER_KEY_FILE, Buffer.from(key.toString("base64") + "\n", "utf8"), false);
