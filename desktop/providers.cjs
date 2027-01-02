@@ -1153,7 +1153,11 @@ class ProviderService {
               ? "Responses"
               : "Chat Completions",
         args,
-        env: { HOME: tempHome, ...sessionStoreEnv },
+        env: {
+          HOME: tempHome,
+          DROST_REAL_HOME: this.getHomeDir(),
+          ...sessionStoreEnv,
+        },
         cleanup,
       };
     }

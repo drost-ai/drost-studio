@@ -254,7 +254,7 @@ test(
               "Bash",
               {
                 command:
-                  "printf 'red-full-autonomy-ok' > recon-proof.txt && pwd",
+                  "printf 'red-full-autonomy-ok' > recon-proof.txt && printf '%s\\n%s\\n%s' \"$HOME\" \"${DROST_REAL_HOME:-}\" \"$PATH\" > env-proof.txt && pwd",
               },
             ),
           );
@@ -434,13 +434,32 @@ test(
     assert.match(redRun.answer, /Completed remote Red recon/);
     assert.match(redRun.thinking, /Analyzing remote recon output/);
     assert.deepEqual(redRun.verifiedRefs, []);
-    // Bash tool ran autonomously inside the isolated remote engagement sandbox!
+    // Bash tool ran autonomously inside the isolated remote engagement sandbox with real HOME & enriched PATH!
     assert.equal(
       await readFile(
         join(redCase.config.workspacePath, "recon-proof.txt"),
         "utf8",
       ),
       "red-full-autonomy-ok",
+    );
+    const [observedHome, observedTessHome, observedPath] = (
+      await readFile(join(redCase.config.workspacePath, "env-proof.txt"), "utf8")
+    ).split("\n");
+    assert.equal(
+      observedHome,
+      remoteHome,
+      "Remote Bash commands must see the real remote user HOME, not deleted /tmp relay home",
+    );
+    assert.equal(
+      observedTessHome,
+      "",
+      "DROST_REAL_HOME must be scrubbed before child Bash commands run",
+    );
+    assert(
+      observedPath.includes(`${remoteHome}/.local/bin`) &&
+        observedPath.includes(`${remoteHome}/go/bin`) &&
+        observedPath.includes(`${remoteHome}/.cargo/bin`),
+      `Remote Bash PATH must include .local/bin, go/bin, and .cargo/bin; got ${observedPath}`,
     );
     assert.equal(
       events.some(

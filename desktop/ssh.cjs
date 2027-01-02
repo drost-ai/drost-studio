@@ -1390,21 +1390,37 @@ class SshMachineService {
         ? `DROST_ACP_SESSION_STORE=${shQuote(remoteSessionStore)} `
         : "";
 
+    const remotePathBootstrap = [
+      'REAL_HOME="$HOME"',
+      'export PATH="$REAL_HOME/.local/bin:$REAL_HOME/go/bin:$REAL_HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:${PATH:-}"',
+    ].join("\n");
+
     const remoteBootstrap = remoteTempHome
       ? [
           "sh -c",
           shQuote(
             [
               "set -eu",
+              remotePathBootstrap,
               `TMP_HOME=${shQuote(remoteTempHome)}`,
               'cleanup() { rm -rf "$TMP_HOME" >/dev/null 2>&1 || true; }',
               "trap cleanup EXIT INT TERM HUP",
               `cd ${shQuote(remoteCwd)}`,
-              `HOME="$TMP_HOME" ${sessionStoreExport}${quotedExec}`,
+              `HOME="$TMP_HOME" DROST_REAL_HOME="$REAL_HOME" ${sessionStoreExport}${quotedExec}`,
             ].join("\n"),
           ),
         ].join(" ")
-      : `cd ${shQuote(remoteCwd)} && exec ${sessionStoreExport ? `env ${sessionStoreExport}` : ""}${quotedExec}`;
+      : [
+          "sh -c",
+          shQuote(
+            [
+              "set -eu",
+              remotePathBootstrap,
+              `cd ${shQuote(remoteCwd)}`,
+              `exec ${sessionStoreExport ? `env ${sessionStoreExport}` : ""}${quotedExec}`,
+            ].join("\n"),
+          ),
+        ].join(" ");
 
     let startupCleaned = false;
     const startupCleanup = () => {
