@@ -1,6 +1,6 @@
 # Drost Studio · Product & Architecture
 
-**Current release:** [Drost Studio 0.1.1](../README.md) · [Print design edition](Drost-Studio-Design.pdf)
+**Current release:** [Drost Studio 0.1.2](../README.md) · [Print design edition](Drost-Studio-Design.pdf)
 
 1. [Vision, audience and success test](01-vision.md)
 2. [Experience and visual system](02-experience.md)

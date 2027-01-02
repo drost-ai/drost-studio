@@ -1,7 +1,7 @@
 {
   "name": "drost-studio",
   "productName": "Drost Studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Drost Studio — universal workspace for Red, Blue, and Coding cybersecurity agents across local and remote SSH machines",
   "main": "desktop/main.cjs",

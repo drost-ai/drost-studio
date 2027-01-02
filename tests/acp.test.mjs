@@ -160,8 +160,8 @@ test("sync-runtime Option A auto-downloads multi-arch drost-core assets from rel
       join(tmpRoot, "runtime", "manifest.json"),
       JSON.stringify({
         name: "drost-core",
-        version: "0.1.1",
-        releaseTag: "v0.1.1",
+        version: "0.1.2",
+        releaseTag: "v0.1.2",
         repository: "drost-ai/drost-studio",
         targets: {
           "darwin-arm64": {
